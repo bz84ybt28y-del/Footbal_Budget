@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İki Kişilik Futbolcu Seçme ve Kadro Kurma Oyunu</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top center, #132238 0%, #090f1d 55%, #050912 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* Animated subtle pitch lines background */
+    .stadium-grid {
+      background-image:
+        linear-gradient(to right, rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* FUT-style Card Tiers */
+    .tier-1 {
+      background: linear-gradient(155deg, #271f1a 0%, #443124 48%, #1a1410 100%);
+      border-color: rgba(180, 130, 90, 0.5);
+    }
+    .tier-2 {
+      background: linear-gradient(155deg, #1d2633 0%, #475569 48%, #151c26 100%);
+      border-color: rgba(203, 213, 225, 0.55);
+    }
+    .tier-3 {
+      background: linear-gradient(155deg, #29220e 0%, #8a6c1c 48%, #1c1607 100%);
+      border-color: rgba(250, 204, 21, 0.65);
+    }
+    .tier-4 {
+      background: linear-gradient(155deg, #0b2239 0%, #0284c7 45%, #07192c 100%);
+      border-color: rgba(56, 189, 248, 0.75);
+    }
+    .tier-5 {
+      background: linear-gradient(155deg, #23113b 0%, #7c3aed 40%, #0e7490 78%, #120822 100%);
+      border-color: rgba(196, 181, 253, 0.85);
+      box-shadow: 0 0 28px rgba(139, 92, 246, 0.25);
+    }
+
+    .player-card {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, opacity 0.25s ease, filter 0.25s ease;
+    }
+    .player-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.14) 50%, transparent 70%);
+      transform: translateX(-120%);
+      transition: transform 0.65s ease;
+      pointer-events: none;
+    }
+    .player-card:not(.card-disabled):hover {
+      transform: translateY(-6px) scale(1.015);
+      box-shadow: 0 18px 34px -10px rgba(0, 0, 0, 0.65), 0 0 24px rgba(16, 185, 129, 0.28);
+    }
+    .player-card:not(.card-disabled):hover::before {
+      transform: translateX(120%);
+    }
+    .card-disabled {
+      filter: grayscale(0.85) brightness(0.62);
+      opacity: 0.7;
+      cursor: not-allowed !important;
+    }
+
+    @keyframes pickPop {
+      0% { transform: scale(1); filter: brightness(1); }
+      30% { transform: scale(1.08); filter: brightness(1.45); }
+      65% { transform: scale(0.95); }
+      100% { transform: scale(1); }
+    }
+    .pick-anim {
+      animation: pickPop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-slide {
+      animation: slideUp 0.38s ease forwards;
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+    .active-turn-p1 {
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.3);
+    }
+    .active-turn-p2 {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.3);
+    }
+
+    /* Mini tactical pitch */
+    .mini-pitch {
+      position: relative;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(16, 185, 129, 0.16) 0px,
+          rgba(16, 185, 129, 0.16) 28px,
+          rgba(5, 150, 105, 0.12) 28px,
+          rgba(5, 150, 105, 0.12) 56px
+        ),
+        linear-gradient(180deg, #064e3b 0%, #065f46 50%, #064e3b 100%);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+    }
+    .pitch-center-circle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .pitch-half-line {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: rgba(255, 255, 255, 0.22);
+      pointer-events: none;
+    }
+    .pitch-box-top {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 52%;
+      height: 36px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      border-top: 0;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .pitch-box-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      width: 52%;
+      height: 36px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      border-bottom: 0;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="stadium-grid antialiased selection:bg-emerald-500/30">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div id="confirm-modal-card" class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <p id="confirm-turn-label" class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1">1. Oyuncu Transfer Onayı</p>
+          <h3 id="confirm-player-name" class="text-xl font-black text-white">Oyuncu Adı</h3>
+          <p id="confirm-player-meta" class="text-sm text-slate-400">Takım • Lig • Ülke</p>
+        </div>
+        <div id="confirm-price-badge" class="rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3 py-1.5 text-center shrink-0">
+          <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Fiyat</div>
+          <div id="confirm-price-val" class="text-lg font-black text-white">5 TL</div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-800/70 border border-slate-700/70 p-3.5 mb-5 grid grid-cols-3 gap-2 text-center">
+        <div>
+          <div class="text-[11px] text-slate-400">Pozisyon Puanı</div>
+          <div id="confirm-score-val" class="text-lg font-black text-amber-300">98</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">Mevcut Bütçe</div>
+          <div id="confirm-current-budget" class="text-lg font-bold text-slate-200">15 TL</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">Sonraki Bütçe</div>
+          <div id="confirm-next-budget" class="text-lg font-black text-emerald-400">10 TL</div>
+        </div>
+      </div>
+
+      <div id="confirm-chem-preview" class="hidden mb-5 rounded-xl bg-indigo-950/50 border border-indigo-500/30 p-3 text-xs text-indigo-200">
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="confirm-cancel-btn" type="button" class="flex-1 rounded-xl border border-slate-600 bg-slate-800 hover:bg-slate-700 py-2.5 text-sm font-semibold text-slate-200 transition">
+          Vazgeç
+        </button>
+        <button id="confirm-accept-btn" type="button" class="flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-sm font-black text-slate-950 transition shadow-lg shadow-emerald-500/25">
+          Transferi Onayla
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules / Pool Modal -->
+  <div id="pool-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/95">
+        <div>
+          <h3 class="text-lg font-black text-white">20 Futbolculuk Transfer Havuzu & Kurallar</h3>
+          <p class="text-xs text-slate-400">Fiyat-kalite doğrusallığı: 1 TL≈20 • 2 TL≈40 • 3 TL≈60 • 4 TL≈80 • 5 TL≈98</p>
+        </div>
+        <button id="pool-modal-close" type="button" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="pool-modal-body" class="p-5 overflow-y-auto space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- Sticky Top HUD -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- P1 Live Budget Pill -->
+        <div id="hud-p1" class="flex items-center gap-2.5 rounded-xl border-2 border-slate-700/80 bg-slate-900/90 px-3 py-1.5 transition-all">
+          <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/50 flex items-center justify-center font-black text-sky-400 text-sm">1</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-200">1. Oyuncu</span>
+              <span id="hud-p1-count" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">0/5</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-black text-sky-400" id="hud-p1-budget">15 TL</span>
+              <span class="text-slate-500">•</span>
+              <span class="text-slate-300 font-semibold" id="hud-p1-score">0 P</span>
+              <span class="text-indigo-300 font-semibold text-[11px]" id="hud-p1-chem">+0 K</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Matchday Status -->
+        <div class="flex flex-col items-center text-center order-first w-full sm:w-auto sm:order-none">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wider text-emerald-400">
+              <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+              <span id="hud-round-text">1. Tur / 5</span>
+            </span>
+            <span class="text-slate-600">•</span>
+            <span id="hud-pos-text" class="text-xs font-bold text-white bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-full">KL – Kaleci</span>
+          </div>
+          <div id="hud-turn-text" class="text-[11px] font-semibold text-sky-300 mt-0.5">Sıra: 1. Oyuncu</div>
+        </div>
+
+        <!-- P2 Live Budget Pill + Utilities -->
+        <div class="flex items-center gap-2">
+          <div id="hud-p2" class="flex items-center gap-2.5 rounded-xl border-2 border-slate-700/80 bg-slate-900/90 px-3 py-1.5 transition-all">
+            <div class="text-right">
+              <div class="flex items-center justify-end gap-1.5">
+                <span id="hud-p2-count" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">0/5</span>
+                <span class="text-xs font-bold text-slate-200">2. Oyuncu</span>
+              </div>
+              <div class="flex items-center justify-end gap-2 text-xs">
+                <span class="text-indigo-300 font-semibold text-[11px]" id="hud-p2-chem">+0 K</span>
+                <span class="text-slate-300 font-semibold" id="hud-p2-score">0 P</span>
+                <span class="text-slate-500">•</span>
+                <span class="font-black text-amber-400" id="hud-p2-budget">15 TL</span>
+              </div>
+            </div>
+            <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/50 flex items-center justify-center font-black text-amber-400 text-sm">2</div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center gap-1">
+            <button id="btn-show-pool" type="button" title="Tüm Havuz ve Kurallar" class="p-2 rounded-lg bg-slate-800/90 border border-slate-700 hover:bg-slate-700 text-slate-300 hover:text-white transition">
+              <i data-lucide="list" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-sound" type="button" title="Ses Efektleri Aç/Kapat" class="p-2 rounded-lg bg-slate-800/90 border border-slate-700 hover:bg-slate-700 text-slate-300 hover:text-white transition">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-reset" type="button" title="Oyunu Sıfırla" class="p-2 rounded-lg bg-slate-800/90 border border-slate-700 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 transition">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Game Mode Switcher (Güncel vs İkonlar) -->
+      <div class="mt-2 pt-2 border-t border-slate-800/70 flex items-center justify-center gap-2">
+        <button id="mode-btn-current" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-sm">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i> Güncel (2026-27) <span class="opacity-75 font-bold">• 110 Gerçek</span>
+        </button>
+        <button id="mode-btn-icons" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-amber-200 hover:border-amber-400/50">
+          <i data-lucide="crown" class="w-3.5 h-3.5"></i> İkonlar (Efsaneler) <span class="opacity-75 font-bold">• 63 Efsane</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-6">
+
+    <!-- Round Progress Bar -->
+    <section id="progress-section" class="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4">
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3" id="round-stepper"></div>
+    </section>
+
+    <!-- Active Turn Banner -->
+    <section id="turn-banner" class="rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all"></section>
+
+    <!-- Draft Board (Active Position Cards) -->
+    <section id="draft-section" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="draft-title" class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+            1. Tur: Kaleci Seçimi (KL)
+          </h2>
+          <p id="draft-subtitle" class="text-xs sm:text-sm text-slate-400">
+            Tüm havuz gerçek futbolculardan 5 kalite seviyesine (1–5 TL) ayrıldı: 5 TL yalnızca elit dünya yıldızlarını içerir, rastgele/sahte isim çıkmaz.
+          </p>
+        </div>
+        <div id="remaining-counter" class="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-emerald-300">
+          Kalan futbolcu: 5/5
+        </div>
+      </div>
+
+      <div id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"></div>
+    </section>
+
+    <!-- End Game Comparison Section (Hidden until round 5 ends) -->
+    <section id="results-section" class="hidden space-y-6 fade-slide"></section>
+
+    <!-- Live Squads & Pitch Section (Always Visible) -->
+    <section id="squads-section" class="space-y-3 pt-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+          <i data-lucide="shield" class="w-4 h-4 text-emerald-400"></i>
+          Canlı Kadrolar & Saha Dizilişi
+        </h2>
+        <span class="text-xs text-slate-400">Kimya bonusu temel puandan ayrı hesaplanır</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Player 1 Squad Panel -->
+        <div id="squad-panel-p1" class="rounded-2xl border border-sky-500/30 bg-slate-900/80 p-4 space-y-4"></div>
+        <!-- Player 2 Squad Panel -->
+        <div id="squad-panel-p2" class="rounded-2xl border border-amber-500/30 bg-slate-900/80 p-4 space-y-4"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. SABİT OYUN VERİSİ VE DOĞRULANMIŞ 20 FUTBOLCU HAVUZU (2026-27 SEZONU)
+    // =========================================================================
+    const INITIAL_BUDGET = 15;
+
+    const ROUNDS = [
+      {
+        index: 0,
+        slot: 'KL',
+        pos: 'KL',
+        label: 'Kaleci',
+        fullLabel: 'KL – Kaleci',
+        order: ['p1', 'p2'],
+        statLabels: ['Refleks', 'Pozisyon Alma', 'Bire Bir', 'Hava Topları', 'Ayak Becerisi']
+      },
+      {
+        index: 1,
+        slot: 'DEF',
+        pos: 'DEF',
+        label: 'Defans',
+        fullLabel: 'DEF – Defans',
+        order: ['p2', 'p1'],
+        statLabels: ['Savunma', 'Fizik', 'Hız', 'Hava Topları', 'Müdahale']
+      },
+      {
+        index: 2,
+        slot: 'MO1',
+        pos: 'ORT',
+        label: 'Orta Saha 1',
+        fullLabel: 'MO1 – Orta Saha 1',
+        order: ['p1', 'p2'],
+        statLabels: ['Pas', 'Oyun Görüşü', 'Top Kontrolü', 'Fizik', 'Savunma Katkısı']
+      },
+      {
+        index: 3,
+        slot: 'MO2',
+        pos: 'ORT',
+        label: 'Orta Saha 2',
+        fullLabel: 'MO2 – Orta Saha 2',
+        order: ['p2', 'p1'],
+        statLabels: ['Pas', 'Oyun Görüşü', 'Top Kontrolü', 'Fizik', 'Savunma Katkısı']
+      },
+      {
+        index: 4,
+        slot: 'ATK',
+        pos: 'ATK',
+        label: 'Forvet',
+        fullLabel: 'ATK – Forvet',
+        order: ['p1', 'p2'],
+        statLabels: ['Bitiricilik', 'Hız', 'Dribling', 'Şut', 'Pozisyon Alma']
+      }
+    ];
+
+    const TIER_LABELS = {
+      1: { name: 'Bronz', color: 'text-amber-300/90', badge: 'bg-amber-900/60 border-amber-700/60 text-amber-200' },
+      2: { name: 'Gümüş', color: 'text-slate-200', badge: 'bg-slate-600/60 border-slate-400/60 text-slate-100' },
+      3: { name: 'Altın', color: 'text-yellow-300', badge: 'bg-yellow-500/25 border-yellow-400/60 text-yellow-200' },
+      4: { name: 'Elit', color: 'text-sky-300', badge: 'bg-sky-500/25 border-sky-400/60 text-sky-200' },
+      5: { name: 'İkon', color: 'text-violet-200', badge: 'bg-violet-500/30 border-violet-300/70 text-violet-100' }
+    };
+
+    // Genişletilmiş Transfermarkt (Aralık 2026) güncel piyasa değeri veritabanı
+    // Her yeni oyunda her pozisyon ve fiyat seviyesi için (1-5 TL) farklı bir futbolcu çekilir.
+    const PLAYERS_DATABASE = [
+      // ===================== KL – KALECİ =====================
+      // 1 TL (Bronz – FC 27: 68–73)
+      { id: 'kl-1a', pos: 'KL', price: 1, mv: '€0.6M', fc27: 68, age: 25, pot: 73, form: 64, ach: 42, name: 'Burak Bozan', club: 'Amedspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#15803d','#dc2626'], stats: [21,20,19,21,19], score: 20 },
+      { id: 'kl-1b', pos: 'KL', price: 1, mv: '€0.7M', fc27: 69, age: 26, pot: 73, form: 65, ach: 45, name: 'Bahadır Güngördü', club: 'Konyaspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 13, jersey: ['#15803d','#f8fafc'], stats: [20,21,20,20,19], score: 20 },
+      { id: 'kl-1c', pos: 'KL', price: 1, mv: '€1.0M', fc27: 68, age: 19, pot: 82, form: 63, ach: 40, name: 'Onuralp Çevikkan', club: 'Trabzonspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 25, jersey: ['#7f1d1d','#38bdf8'], stats: [22,19,20,19,20], score: 20 },
+      { id: 'kl-1d', pos: 'KL', price: 1, mv: '€1.2M', fc27: 71, age: 28, pot: 73, form: 67, ach: 54, name: 'İrfan Can Eğribayat', club: 'Gençlerbirliği', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 70, jersey: ['#dc2626','#111827'], stats: [21,19,20,21,19], score: 20 },
+      { id: 'kl-1e', pos: 'KL', price: 1, mv: '€3.5M', fc27: 72, age: 29, pot: 74, form: 70, ach: 58, name: 'Muhammed Şengezer', club: 'Başakşehir', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 16, jersey: ['#f97316','#1e3a8a'], stats: [21,20,19,21,19], score: 20 },
+      { id: 'kl-1f', pos: 'KL', price: 1, mv: '€3.5M', fc27: 73, age: 21, pot: 83, form: 72, ach: 48, name: 'Deniz Ertaş', club: 'Konyaspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#15803d','#f8fafc'], stats: [22,20,20,19,19], score: 20 },
+
+      // 2 TL (Gümüş – FC 27: 75–79)
+      { id: 'kl-2a', pos: 'KL', price: 2, mv: '€6.0M', fc27: 76, age: 26, pot: 80, form: 78, ach: 56, name: 'Yahia Fofana', club: 'Çaykur Rizespor', league: 'Süper Lig', country: 'Fildişi Sahili', flag: '🇨🇮', num: 1, jersey: ['#15803d','#2563eb'], stats: [42,39,41,41,37], score: 40 },
+      { id: 'kl-2b', pos: 'KL', price: 2, mv: '€4.0M', fc27: 78, age: 31, pot: 78, form: 73, ach: 74, name: 'Dominik Livaković', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Hırvatistan', flag: '🇭🇷', num: 40, jersey: ['#facc15','#1e3a8a'], stats: [43,40,41,39,37], score: 40 },
+      { id: 'kl-2c', pos: 'KL', price: 2, mv: '€8.0M', fc27: 79, age: 30, pot: 79, form: 74, ach: 76, name: 'André Onana', club: 'Trabzonspor', league: 'Süper Lig', country: 'Kamerun', flag: '🇨🇲', num: 24, jersey: ['#7f1d1d','#38bdf8'], stats: [40,38,39,39,44], score: 40 },
+
+      // 3 TL (Altın – FC 27: 80–84)
+      { id: 'kl-3a', pos: 'KL', price: 3, mv: '€10M', fc27: 80, age: 30, pot: 81, form: 78, ach: 72, name: 'Alexander Nübel', club: 'Beşiktaş', league: 'Süper Lig', country: 'Almanya', flag: '🇩🇪', num: 33, jersey: ['#111827','#f8fafc'], stats: [61,60,59,61,59], score: 60 },
+      { id: 'kl-3b', pos: 'KL', price: 3, mv: '€13M', fc27: 80, age: 30, pot: 81, form: 81, ach: 76, name: 'Uğurcan Çakır', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#dc2626','#facc15'], stats: [64,60,61,59,56], score: 60 },
+      { id: 'kl-3c', pos: 'KL', price: 3, mv: '€8.0M', fc27: 83, age: 33, pot: 83, form: 77, ach: 92, name: 'Ederson', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Brezilya', flag: '🇧🇷', num: 31, jersey: ['#facc15','#1e3a8a'], stats: [58,57,59,58,68], score: 60 },
+      { id: 'kl-3d', pos: 'KL', price: 3, mv: '€30M', fc27: 83, age: 25, pot: 87, form: 83, ach: 70, name: 'Lucas Chevalier', club: 'PSG', league: 'Ligue 1', country: 'Fransa', flag: '🇫🇷', num: 30, jersey: ['#1e3a8a','#dc2626'], stats: [63,59,60,59,59], score: 60 },
+      { id: 'kl-3e', pos: 'KL', price: 3, mv: '€28M', fc27: 84, age: 26, pot: 87, form: 82, ach: 68, name: 'Giorgi Mamardashvili', club: 'Liverpool', league: 'Premier League', country: 'Gürcistan', flag: '🇬🇪', num: 25, jersey: ['#dc2626','#ffffff'], stats: [63,60,59,63,55], score: 60 },
+
+      // 4 TL (Elit – FC 27: 85–87)
+      { id: 'kl-4a', pos: 'KL', price: 4, mv: '€32M', fc27: 86, age: 26, pot: 89, form: 85, ach: 72, name: 'Marco Carnesecchi', club: 'Atalanta', league: 'Serie A', country: 'İtalya', flag: '🇮🇹', num: 29, jersey: ['#1d4ed8','#111827'], stats: [82,80,79,80,79], score: 80 },
+      { id: 'kl-4b', pos: 'KL', price: 4, mv: '€40M', fc27: 86, age: 27, pot: 89, form: 84, ach: 76, name: 'Diogo Costa', club: 'Porto', league: 'Liga Portugal', country: 'Portekiz', flag: '🇵🇹', num: 99, jersey: ['#1d4ed8','#ffffff'], stats: [81,80,79,78,82], score: 80 },
+      { id: 'kl-4c', pos: 'KL', price: 4, mv: '€45M', fc27: 86, age: 25, pot: 90, form: 88, ach: 78, name: 'Joan García', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 13, jersey: ['#1d4ed8','#b91c1c'], stats: [82,79,80,79,80], score: 80 },
+      { id: 'kl-4d', pos: 'KL', price: 4, mv: '€40M', fc27: 87, age: 29, pot: 88, form: 86, ach: 82, name: 'Gregor Kobel', club: 'Borussia Dortmund', league: 'Bundesliga', country: 'İsviçre', flag: '🇨🇭', num: 1, jersey: ['#facc15','#111827'], stats: [82,80,81,80,77], score: 80 },
+      { id: 'kl-4e', pos: 'KL', price: 4, mv: '€18M', fc27: 87, age: 34, pot: 87, form: 81, ach: 94, name: 'Alisson Becker', club: 'Liverpool', league: 'Premier League', country: 'Brezilya', flag: '🇧🇷', num: 1, jersey: ['#dc2626','#ffffff'], stats: [82,82,82,78,76], score: 80 },
+
+      // 5 TL (İkon / Zirve – FC 27: 88–90)
+      { id: 'kl-5a', pos: 'KL', price: 5, mv: '€35M', fc27: 88, age: 31, pot: 88, form: 86, ach: 80, name: 'David Raya', club: 'Arsenal', league: 'Premier League', country: 'İspanya', flag: '🇪🇸', num: 22, jersey: ['#dc2626','#ffffff'], stats: [98,98,97,98,99], score: 98 },
+      { id: 'kl-5b', pos: 'KL', price: 5, mv: '€45M', fc27: 89, age: 27, pot: 91, form: 86, ach: 88, name: 'Gianluigi Donnarumma', club: 'Manchester City', league: 'Premier League', country: 'İtalya', flag: '🇮🇹', num: 25, jersey: ['#38bdf8','#f8fafc'], stats: [100,98,99,99,94], score: 98 },
+      { id: 'kl-5c', pos: 'KL', price: 5, mv: '€18M', fc27: 90, age: 34, pot: 90, form: 85, ach: 96, name: 'Thibaut Courtois', club: 'Real Madrid', league: 'La Liga', country: 'Belçika', flag: '🇧🇪', num: 1, jersey: ['#ffffff','#eab308'], stats: [100,99,99,99,93], score: 98 },
+
+      // ===================== DEF – DEFANS =====================
+      // 1 TL (Bronz – FC 27: ≤ 74)
+      { id: 'def-1a', pos: 'DEF', price: 1, mv: '€14M', fc27: 74, age: 20, pot: 84, form: 72, ach: 48, name: 'Yusuf Akçiçek', club: 'Al-Hilal', league: 'SPL', country: 'Türkiye', flag: '🇹🇷', num: 95, jersey: ['#1d4ed8','#ffffff'], stats: [21,21,18,21,19], score: 20 },
+      { id: 'def-1b', pos: 'DEF', price: 1, mv: '€4.5M', fc27: 73, age: 25, pot: 77, form: 70, ach: 46, name: 'Samet Akaydin', club: 'Çaykur Rizespor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 4, jersey: ['#15803d','#2563eb'], stats: [21,22,16,22,19], score: 20 },
+
+      // 2 TL (Gümüş – FC 27: 75–79)
+      { id: 'def-2a', pos: 'DEF', price: 2, mv: '€22M', fc27: 77, age: 24, pot: 83, form: 79, ach: 56, name: 'Archie Brown', club: 'Fenerbahçe', league: 'Süper Lig', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 3, jersey: ['#facc15','#1e3a8a'], stats: [37,40,46,38,39], score: 40 },
+      { id: 'def-2b', pos: 'DEF', price: 2, mv: '€25M', fc27: 77, age: 21, pot: 85, form: 83, ach: 52, name: 'Chibuike Nwaiwu', club: 'Trabzonspor', league: 'Süper Lig', country: 'Nijerya', flag: '🇳🇬', num: 2, jersey: ['#7f1d1d','#38bdf8'], stats: [42,42,36,41,39], score: 40 },
+      { id: 'def-2c', pos: 'DEF', price: 2, mv: '€18M', fc27: 78, age: 26, pot: 81, form: 76, ach: 64, name: 'Wilfried Singo', club: 'Galatasaray', league: 'Süper Lig', country: 'Fildişi Sahili', flag: '🇨🇮', num: 17, jersey: ['#dc2626','#facc15'], stats: [39,43,43,38,37], score: 40 },
+      { id: 'def-2d', pos: 'DEF', price: 2, mv: '€5.5M', fc27: 79, age: 32, pot: 79, form: 75, ach: 74, name: 'Abdülkerim Bardakcı', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 42, jersey: ['#dc2626','#facc15'], stats: [42,42,34,42,40], score: 40 },
+
+      // 3 TL (Altın – FC 27: 80–84)
+      { id: 'def-3a', pos: 'DEF', price: 3, mv: '€40M', fc27: 80, age: 27, pot: 82, form: 81, ach: 68, name: 'Ferdi Kadıoğlu', club: 'Brighton', league: 'Premier League', country: 'Türkiye', flag: '🇹🇷', num: 24, jersey: ['#0284c7','#ffffff'], stats: [57,56,66,55,66], score: 60 },
+      { id: 'def-3b', pos: 'DEF', price: 3, mv: '€25M', fc27: 84, age: 32, pot: 84, form: 79, ach: 86, name: 'Aymeric Laporte', club: 'Al-Nassr', league: 'SPL', country: 'İspanya', flag: '🇪🇸', num: 27, jersey: ['#facc15','#1e3a8a'], stats: [62,60,55,62,61], score: 60 },
+      { id: 'def-3c', pos: 'DEF', price: 3, mv: '€45M', fc27: 84, age: 29, pot: 85, form: 82, ach: 68, name: 'Ezri Konsa', club: 'Aston Villa', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 4, jersey: ['#7f1d1d','#38bdf8'], stats: [61,60,60,59,60], score: 60 },
+      { id: 'def-3d', pos: 'DEF', price: 3, mv: '€60M', fc27: 84, age: 21, pot: 91, form: 82, ach: 68, name: 'Dean Huijsen', club: 'Real Madrid', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 24, jersey: ['#ffffff','#eab308'], stats: [62,60,56,63,59], score: 60 },
+
+      // 4 TL (Elit – FC 27: 85–87)
+      { id: 'def-4a', pos: 'DEF', price: 4, mv: '€50M', fc27: 85, age: 26, pot: 88, form: 83, ach: 72, name: 'Marc Guéhi', club: 'Crystal Palace', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 6, jersey: ['#1d4ed8','#dc2626'], stats: [81,80,79,80,80], score: 80 },
+      { id: 'def-4b', pos: 'DEF', price: 4, mv: '€65M', fc27: 85, age: 28, pot: 86, form: 82, ach: 82, name: 'Jules Koundé', club: 'Barcelona', league: 'La Liga', country: 'Fransa', flag: '🇫🇷', num: 23, jersey: ['#1d4ed8','#b91c1c'], stats: [80,79,83,77,81], score: 80 },
+      { id: 'def-4c', pos: 'DEF', price: 4, mv: '€55M', fc27: 86, age: 28, pot: 87, form: 84, ach: 78, name: 'Marc Cucurella', club: 'Chelsea', league: 'Premier League', country: 'İspanya', flag: '🇪🇸', num: 3, jersey: ['#1d4ed8','#ffffff'], stats: [79,79,82,77,83], score: 80 },
+      { id: 'def-4d', pos: 'DEF', price: 4, mv: '€80M', fc27: 86, age: 27, pot: 88, form: 85, ach: 84, name: 'Alessandro Bastoni', club: 'Inter', league: 'Serie A', country: 'İtalya', flag: '🇮🇹', num: 95, jersey: ['#1d4ed8','#111827'], stats: [82,81,77,80,80], score: 80 },
+      { id: 'def-4e', pos: 'DEF', price: 4, mv: '€100M', fc27: 86, age: 19, pot: 94, form: 86, ach: 78, name: 'Pau Cubarsí', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 2, jersey: ['#1d4ed8','#b91c1c'], stats: [81,77,78,80,84], score: 80 },
+      { id: 'def-4f', pos: 'DEF', price: 4, mv: '€75M', fc27: 86, age: 24, pot: 90, form: 84, ach: 82, name: 'Joško Gvardiol', club: 'Manchester City', league: 'Premier League', country: 'Hırvatistan', flag: '🇭🇷', num: 24, jersey: ['#38bdf8','#ffffff'], stats: [80,82,79,79,80], score: 80 },
+      { id: 'def-4g', pos: 'DEF', price: 4, mv: '€75M', fc27: 86, age: 28, pot: 87, form: 83, ach: 90, name: 'Trent Alexander-Arnold', club: 'Real Madrid', league: 'La Liga', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 12, jersey: ['#ffffff','#eab308'], stats: [75,78,82,76,89], score: 80 },
+      { id: 'def-4h', pos: 'DEF', price: 4, mv: '€45M', fc27: 87, age: 32, pot: 87, form: 83, ach: 90, name: 'Marquinhos', club: 'PSG', league: 'Ligue 1', country: 'Brezilya', flag: '🇧🇷', num: 5, jersey: ['#1e3a8a','#dc2626'], stats: [82,79,79,80,80], score: 80 },
+      { id: 'def-4i', pos: 'DEF', price: 4, mv: '€65M', fc27: 87, age: 29, pot: 88, form: 84, ach: 88, name: 'Rúben Dias', club: 'Manchester City', league: 'Premier League', country: 'Portekiz', flag: '🇵🇹', num: 3, jersey: ['#38bdf8','#ffffff'], stats: [83,82,74,81,80], score: 80 },
+      { id: 'def-4j', pos: 'DEF', price: 4, mv: '€60M', fc27: 87, age: 27, pot: 89, form: 85, ach: 74, name: 'Nico Schlotterbeck', club: 'Borussia Dortmund', league: 'Bundesliga', country: 'Almanya', flag: '🇩🇪', num: 4, jersey: ['#facc15','#111827'], stats: [81,81,78,80,80], score: 80 },
+
+      // 5 TL (İkon / Zirve – FC 27: 88–89)
+      { id: 'def-5a', pos: 'DEF', price: 5, mv: '€80M', fc27: 88, age: 28, pot: 89, form: 88, ach: 90, name: 'Achraf Hakimi', club: 'PSG', league: 'Ligue 1', country: 'Fas', flag: '🇲🇦', num: 2, jersey: ['#1e3a8a','#dc2626'], stats: [95,97,100,98,100], score: 98 },
+      { id: 'def-5b', pos: 'DEF', price: 5, mv: '€100M', fc27: 88, age: 25, pot: 91, form: 87, ach: 80, name: 'William Saliba', club: 'Arsenal', league: 'Premier League', country: 'Fransa', flag: '🇫🇷', num: 2, jersey: ['#dc2626','#ffffff'], stats: [100,98,97,97,98], score: 98 },
+      { id: 'def-5c', pos: 'DEF', price: 5, mv: '€20M', fc27: 88, age: 35, pot: 88, form: 82, ach: 95, name: 'Virgil van Dijk', club: 'Liverpool', league: 'Premier League', country: 'Hollanda', flag: '🇳🇱', num: 4, jersey: ['#dc2626','#ffffff'], stats: [100,99,94,100,97], score: 98 },
+      { id: 'def-5d', pos: 'DEF', price: 5, mv: '€75M', fc27: 89, age: 29, pot: 89, form: 87, ach: 80, name: 'Gabriel Magalhães', club: 'Arsenal', league: 'Premier League', country: 'Brezilya', flag: '🇧🇷', num: 6, jersey: ['#dc2626','#ffffff'], stats: [100,99,94,100,97], score: 98 },
+      { id: 'def-5e', pos: 'DEF', price: 5, mv: '€65M', fc27: 89, age: 25, pot: 91, form: 87, ach: 82, name: 'Willian Pacho', club: 'PSG', league: 'Ligue 1', country: 'Ekvador', flag: '🇪🇨', num: 51, jersey: ['#1e3a8a','#dc2626'], stats: [99,98,97,98,98], score: 98 },
+      { id: 'def-5f', pos: 'DEF', price: 5, mv: '€75M', fc27: 89, age: 24, pot: 92, form: 88, ach: 86, name: 'Nuno Mendes', club: 'PSG', league: 'Ligue 1', country: 'Portekiz', flag: '🇵🇹', num: 25, jersey: ['#1e3a8a','#dc2626'], stats: [96,97,100,97,100], score: 98 },
+
+      // ===================== ORT – ORTA SAHA =====================
+      // 1 TL (Bronz – FC 27: ≤ 74)
+      { id: 'ort-1a', pos: 'ORT', price: 1, mv: '€15M', fc27: 74, age: 26, pot: 77, form: 78, ach: 56, name: 'Oğuz Aydın', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 70, jersey: ['#facc15','#1e3a8a'], stats: [20,19,21,21,19], score: 20 },
+      { id: 'ort-1b', pos: 'ORT', price: 1, mv: '€6.0M', fc27: 73, age: 25, pot: 78, form: 74, ach: 52, name: 'Salih Özcan', club: 'Borussia Dortmund', league: 'Bundesliga', country: 'Türkiye', flag: '🇹🇷', num: 6, jersey: ['#facc15','#111827'], stats: [19,18,19,22,22], score: 20 },
+      { id: 'ort-1c', pos: 'ORT', price: 1, mv: '€5.0M', fc27: 74, age: 27, pot: 76, form: 75, ach: 54, name: 'Okay Yokuşlu', club: 'Trabzonspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 5, jersey: ['#7f1d1d','#38bdf8'], stats: [19,18,19,22,22], score: 20 },
+
+      // 2 TL (Gümüş – FC 27: 75–79)
+      { id: 'ort-2a', pos: 'ORT', price: 2, mv: '€15M', fc27: 75, age: 25, pot: 80, form: 80, ach: 58, name: 'Ernest Muçi', club: 'Trabzonspor', league: 'Süper Lig', country: 'Arnavutluk', flag: '🇦🇱', num: 10, jersey: ['#7f1d1d','#38bdf8'], stats: [42,42,42,38,36], score: 40 },
+      { id: 'ort-2b', pos: 'ORT', price: 2, mv: '€17M', fc27: 75, age: 24, pot: 82, form: 79, ach: 52, name: 'Junior Olaitan', club: 'Beşiktaş', league: 'Süper Lig', country: 'Benin', flag: '🇧🇯', num: 15, jersey: ['#111827','#f8fafc'], stats: [41,40,42,39,38], score: 40 },
+      { id: 'ort-2c', pos: 'ORT', price: 2, mv: '€35M', fc27: 79, age: 21, pot: 89, form: 86, ach: 58, name: 'Aleksey Batrakov', club: 'Galatasaray', league: 'Süper Lig', country: 'Rusya', flag: '🇷🇺', num: 83, jersey: ['#dc2626','#facc15'], stats: [43,43,43,36,35], score: 40 },
+      { id: 'ort-2d', pos: 'ORT', price: 2, mv: '€10M', fc27: 79, age: 27, pot: 81, form: 78, ach: 62, name: 'İsmail Yüksek', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 5, jersey: ['#facc15','#1e3a8a'], stats: [38,37,39,43,43], score: 40 },
+
+      // 3 TL (Altın – FC 27: 80–84)
+      { id: 'ort-3a', pos: 'ORT', price: 3, mv: '€28M', fc27: 82, age: 26, pot: 85, form: 83, ach: 72, name: 'Orkun Kökçü', club: 'Beşiktaş', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 10, jersey: ['#111827','#f8fafc'], stats: [64,63,62,56,55], score: 60 },
+      { id: 'ort-3b', pos: 'ORT', price: 3, mv: '€40M', fc27: 82, age: 25, pot: 85, form: 84, ach: 60, name: 'Mason Greenwood', club: 'Fenerbahçe', league: 'Süper Lig', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 11, jersey: ['#facc15','#1e3a8a'], stats: [62,61,64,58,55], score: 60 },
+      { id: 'ort-3c', pos: 'ORT', price: 3, mv: '€120M', fc27: 83, age: 21, pot: 93, form: 89, ach: 82, name: 'Arda Güler', club: 'Real Madrid', league: 'La Liga', country: 'Türkiye', flag: '🇹🇷', num: 15, jersey: ['#ffffff','#eab308'], stats: [65,66,65,52,52], score: 60 },
+      { id: 'ort-3d', pos: 'ORT', price: 3, mv: '€60M', fc27: 84, age: 28, pot: 85, form: 82, ach: 82, name: 'Dani Olmo', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 20, jersey: ['#1d4ed8','#b91c1c'], stats: [63,64,64,55,54], score: 60 },
+      { id: 'ort-3e', pos: 'ORT', price: 3, mv: '€110M', fc27: 84, age: 24, pot: 89, form: 84, ach: 64, name: 'Elliot Anderson', club: 'Manchester City', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 8, jersey: ['#38bdf8','#f8fafc'], stats: [60,60,60,60,60], score: 60 },
+      { id: 'ort-3f', pos: 'ORT', price: 3, mv: '€110M', fc27: 84, age: 24, pot: 89, form: 85, ach: 66, name: 'Morgan Rogers', club: 'Chelsea', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 27, jersey: ['#1d4ed8','#f8fafc'], stats: [59,60,63,62,56], score: 60 },
+
+      // 4 TL (Elit – FC 27: 85–87)
+      { id: 'ort-4a', pos: 'ORT', price: 4, mv: '€16M', fc27: 85, age: 32, pot: 85, form: 78, ach: 86, name: 'Hakan Çalhanoğlu', club: 'Inter', league: 'Serie A', country: 'Türkiye', flag: '🇹🇷', num: 20, jersey: ['#1d4ed8','#111827'], stats: [86,84,82,73,75], score: 80 },
+      { id: 'ort-4b', pos: 'ORT', price: 4, mv: '€100M', fc27: 85, age: 24, pot: 90, form: 85, ach: 76, name: 'Cole Palmer', club: 'Chelsea', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 20, jersey: ['#1d4ed8','#f8fafc'], stats: [83,84,84,75,74], score: 80 },
+      { id: 'ort-4c', pos: 'ORT', price: 4, mv: '€55M', fc27: 85, age: 23, pot: 90, form: 85, ach: 78, name: 'Fermín López', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 16, jersey: ['#1d4ed8','#b91c1c'], stats: [81,82,81,79,77], score: 80 },
+      { id: 'ort-4d', pos: 'ORT', price: 4, mv: '€45M', fc27: 85, age: 29, pot: 85, form: 83, ach: 74, name: 'Youri Tielemans', club: 'Aston Villa', league: 'Premier League', country: 'Belçika', flag: '🇧🇪', num: 8, jersey: ['#7f1d1d','#38bdf8'], stats: [84,83,81,76,76], score: 80 },
+      { id: 'ort-4e', pos: 'ORT', price: 4, mv: '€10M', fc27: 85, age: 41, pot: 85, form: 79, ach: 99, name: 'Luka Modrić', club: 'Real Madrid', league: 'La Liga', country: 'Hırvatistan', flag: '🇭🇷', num: 10, jersey: ['#ffffff','#eab308'], stats: [86,86,84,70,74], score: 80 },
+      { id: 'ort-4f', pos: 'ORT', price: 4, mv: '€14M', fc27: 85, age: 35, pot: 85, form: 78, ach: 94, name: 'Kevin De Bruyne', club: 'Napoli', league: 'Serie A', country: 'Belçika', flag: '🇧🇪', num: 17, jersey: ['#38bdf8','#ffffff'], stats: [87,86,82,74,71], score: 80 },
+      { id: 'ort-4g', pos: 'ORT', price: 4, mv: '€100M', fc27: 86, age: 25, pot: 89, form: 84, ach: 74, name: 'Moises Caicedo', club: 'Chelsea', league: 'Premier League', country: 'Ekvador', flag: '🇪🇨', num: 25, jersey: ['#1d4ed8','#f8fafc'], stats: [78,76,77,84,85], score: 80 },
+      { id: 'ort-4h', pos: 'ORT', price: 4, mv: '€100M', fc27: 86, age: 23, pot: 92, form: 84, ach: 80, name: 'Florian Wirtz', club: 'Liverpool', league: 'Premier League', country: 'Almanya', flag: '🇩🇪', num: 10, jersey: ['#dc2626','#f8fafc'], stats: [84,85,86,73,72], score: 80 },
+      { id: 'ort-4i', pos: 'ORT', price: 4, mv: '€75M', fc27: 86, age: 29, pot: 86, form: 83, ach: 84, name: 'Frenkie de Jong', club: 'Barcelona', league: 'La Liga', country: 'Hollanda', flag: '🇳🇱', num: 21, jersey: ['#1d4ed8','#b91c1c'], stats: [84,82,84,75,75], score: 80 },
+      { id: 'ort-4j', pos: 'ORT', price: 4, mv: '€75M', fc27: 86, age: 26, pot: 88, form: 85, ach: 78, name: 'Dominik Szoboszlai', club: 'Liverpool', league: 'Premier League', country: 'Macaristan', flag: '🇭🇺', num: 8, jersey: ['#dc2626','#ffffff'], stats: [83,82,81,79,75], score: 80 },
+      { id: 'ort-4k', pos: 'ORT', price: 4, mv: '€70M', fc27: 86, age: 30, pot: 86, form: 85, ach: 88, name: 'Fabián Ruiz', club: 'PSG', league: 'Ligue 1', country: 'İspanya', flag: '🇪🇸', num: 8, jersey: ['#1e3a8a','#dc2626'], stats: [84,83,81,77,75], score: 80 },
+      { id: 'ort-4l', pos: 'ORT', price: 4, mv: '€80M', fc27: 86, age: 25, pot: 89, form: 84, ach: 84, name: 'Enzo Fernández', club: 'Chelsea', league: 'Premier League', country: 'Arjantin', flag: '🇦🇷', num: 8, jersey: ['#1d4ed8','#ffffff'], stats: [84,83,80,76,77], score: 80 },
+      { id: 'ort-4m', pos: 'ORT', price: 4, mv: '€60M', fc27: 86, age: 29, pot: 86, form: 86, ach: 76, name: 'Scott McTominay', club: 'Napoli', league: 'Serie A', country: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', num: 8, jersey: ['#38bdf8','#ffffff'], stats: [78,78,77,85,82], score: 80 },
+      { id: 'ort-4n', pos: 'ORT', price: 4, mv: '€100M', fc27: 87, age: 23, pot: 92, form: 85, ach: 84, name: 'Jamal Musiala', club: 'Bayern Münih', league: 'Bundesliga', country: 'Almanya', flag: '🇩🇪', num: 42, jersey: ['#dc2626','#f8fafc'], stats: [82,84,88,74,72], score: 80 },
+
+      // 5 TL (İkon / Zirve – FC 27: 88–90)
+      { id: 'ort-5a', pos: 'ORT', price: 5, mv: '€120M', fc27: 88, age: 27, pot: 89, form: 88, ach: 80, name: 'Declan Rice', club: 'Arsenal', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 41, jersey: ['#dc2626','#f8fafc'], stats: [97,96,95,100,100], score: 98 },
+      { id: 'ort-5b', pos: 'ORT', price: 5, mv: '€60M', fc27: 88, age: 31, pot: 88, form: 86, ach: 92, name: 'Joshua Kimmich', club: 'Bayern Münih', league: 'Bundesliga', country: 'Almanya', flag: '🇩🇪', num: 6, jersey: ['#dc2626','#ffffff'], stats: [100,100,98,95,97], score: 98 },
+      { id: 'ort-5c', pos: 'ORT', price: 5, mv: '€95M', fc27: 88, age: 22, pot: 93, form: 89, ach: 82, name: 'João Neves', club: 'PSG', league: 'Ligue 1', country: 'Portekiz', flag: '🇵🇹', num: 87, jersey: ['#1e3a8a','#dc2626'], stats: [98,98,98,97,99], score: 98 },
+      { id: 'ort-5d', pos: 'ORT', price: 5, mv: '€55M', fc27: 89, age: 32, pot: 89, form: 87, ach: 78, name: 'Bruno Fernandes', club: 'Manchester Utd', league: 'Premier League', country: 'Portekiz', flag: '🇵🇹', num: 8, jersey: ['#dc2626','#ffffff'], stats: [100,100,98,96,96], score: 98 },
+      { id: 'ort-5e', pos: 'ORT', price: 5, mv: '€150M', fc27: 90, age: 24, pot: 94, form: 90, ach: 90, name: 'Pedri', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 8, jersey: ['#1d4ed8','#b91c1c'], stats: [100,100,100,95,95], score: 98 },
+      { id: 'ort-5f', pos: 'ORT', price: 5, mv: '€160M', fc27: 90, age: 23, pot: 94, form: 89, ach: 90, name: 'Jude Bellingham', club: 'Real Madrid', league: 'La Liga', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 5, jersey: ['#ffffff','#eab308'], stats: [98,98,99,99,96], score: 98 },
+      { id: 'ort-5g', pos: 'ORT', price: 5, mv: '€170M', fc27: 90, age: 25, pot: 93, form: 92, ach: 84, name: 'Michael Olise', club: 'Bayern Münih', league: 'Bundesliga', country: 'Fransa', flag: '🇫🇷', num: 17, jersey: ['#dc2626','#f8fafc'], stats: [99,99,100,96,96], score: 98 },
+      { id: 'ort-5h', pos: 'ORT', price: 5, mv: '€100M', fc27: 90, age: 26, pot: 92, form: 91, ach: 88, name: 'Vitinha', club: 'PSG', league: 'Ligue 1', country: 'Portekiz', flag: '🇵🇹', num: 17, jersey: ['#1e3a8a','#dc2626'], stats: [100,100,100,94,96], score: 98 },
+      { id: 'ort-5i', pos: 'ORT', price: 5, mv: '€110M', fc27: 90, age: 30, pot: 90, form: 88, ach: 97, name: 'Rodri', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 16, jersey: ['#1d4ed8','#b91c1c'], stats: [100,99,96,97,98], score: 98 },
+
+      // ===================== ATK – FORVET =====================
+      // 1 TL (Bronz – FC 27: ≤ 74)
+      { id: 'atk-1a', pos: 'ATK', price: 1, mv: '€4.0M', fc27: 73, age: 25, pot: 78, form: 72, ach: 44, name: 'Semih Kılıçsoy', club: 'Beşiktaş', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 9, jersey: ['#111827','#ffffff'], stats: [21,20,20,20,19], score: 20 },
+      { id: 'atk-1b', pos: 'ATK', price: 1, mv: '€3.0M', fc27: 72, age: 27, pot: 74, form: 71, ach: 48, name: 'Bertuğ Yıldırım', club: 'Rennes', league: 'Ligue 1', country: 'Türkiye', flag: '🇹🇷', num: 19, jersey: ['#dc2626','#111827'], stats: [21,19,18,21,21], score: 20 },
+
+      // 2 TL (Gümüş – FC 27: 75–79)
+      { id: 'atk-2a', pos: 'ATK', price: 2, mv: '€12M', fc27: 77, age: 26, pot: 81, form: 76, ach: 60, name: 'Yunus Akgün', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 11, jersey: ['#dc2626','#facc15'], stats: [39,42,43,38,38], score: 40 },
+      { id: 'atk-2b', pos: 'ATK', price: 2, mv: '€18M', fc27: 79, age: 27, pot: 81, form: 78, ach: 66, name: 'Kerem Aktürkoğlu', club: 'Benfica', league: 'Liga Portugal', country: 'Türkiye', flag: '🇹🇷', num: 17, jersey: ['#dc2626','#ffffff'], stats: [40,43,41,38,38], score: 40 },
+
+      // 3 TL (Altın – FC 27: 80–84)
+      { id: 'atk-3a', pos: 'ATK', price: 3, mv: '€30M', fc27: 80, age: 26, pot: 83, form: 80, ach: 72, name: 'Barış Alper Yılmaz', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 53, jersey: ['#dc2626','#facc15'], stats: [59,66,58,58,59], score: 60 },
+      { id: 'atk-3b', pos: 'ATK', price: 3, mv: '€75M', fc27: 81, age: 20, pot: 90, form: 85, ach: 56, name: 'Rayan', club: 'Bournemouth', league: 'Premier League', country: 'Brezilya', flag: '🇧🇷', num: 19, jersey: ['#dc2626','#111827'], stats: [61,62,61,59,57], score: 60 },
+      { id: 'atk-3c', pos: 'ATK', price: 3, mv: '€32M', fc27: 82, age: 26, pot: 85, form: 86, ach: 70, name: 'Dušan Vlahović', club: 'Beşiktaş', league: 'Süper Lig', country: 'Sırbistan', flag: '🇷🇸', num: 9, jersey: ['#111827','#f8fafc'], stats: [63,58,56,63,60], score: 60 },
+      { id: 'atk-3d', pos: 'ATK', price: 3, mv: '€35M', fc27: 83, age: 27, pot: 85, form: 79, ach: 74, name: 'Rafael Leão', club: 'Galatasaray', league: 'Süper Lig', country: 'Portekiz', flag: '🇵🇹', num: 17, jersey: ['#dc2626','#facc15'], stats: [58,66,64,57,55], score: 60 },
+      { id: 'atk-3e', pos: 'ATK', price: 3, mv: '€75M', fc27: 84, age: 21, pot: 92, form: 82, ach: 66, name: 'Kenan Yıldız', club: 'Juventus', league: 'Serie A', country: 'Türkiye', flag: '🇹🇷', num: 10, jersey: ['#111827','#f8fafc'], stats: [60,61,63,59,57], score: 60 },
+      { id: 'atk-3f', pos: 'ATK', price: 3, mv: '€50M', fc27: 84, age: 29, pot: 84, form: 83, ach: 80, name: 'Mikel Oyarzabal', club: 'Real Sociedad', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 10, jersey: ['#1d4ed8','#ffffff'], stats: [62,57,59,61,61], score: 60 },
+      { id: 'atk-3g', pos: 'ATK', price: 3, mv: '€60M', fc27: 84, age: 27, pot: 86, form: 83, ach: 64, name: 'Matheus Cunha', club: 'Manchester Utd', league: 'Premier League', country: 'Brezilya', flag: '🇧🇷', num: 10, jersey: ['#dc2626','#111827'], stats: [60,61,62,59,58], score: 60 },
+
+      // 4 TL (Elit – FC 27: 85–87)
+      { id: 'atk-4a', pos: 'ATK', price: 4, mv: '€60M', fc27: 85, age: 28, pot: 86, form: 86, ach: 82, name: 'Victor Osimhen', club: 'Galatasaray', league: 'Süper Lig', country: 'Nijerya', flag: '🇳🇬', num: 45, jersey: ['#dc2626','#facc15'], stats: [83,84,74,78,81], score: 80 },
+      { id: 'atk-4b', pos: 'ATK', price: 4, mv: '€45M', fc27: 85, age: 30, pot: 85, form: 85, ach: 72, name: 'Serhou Guirassy', club: 'Borussia Dortmund', league: 'Bundesliga', country: 'Gine', flag: '🇬🇳', num: 9, jersey: ['#facc15','#111827'], stats: [84,76,75,83,82], score: 80 },
+      { id: 'atk-4c', pos: 'ATK', price: 4, mv: '€120M', fc27: 86, age: 26, pot: 89, form: 85, ach: 92, name: 'Julián Álvarez', club: 'Atlético Madrid', league: 'La Liga', country: 'Arjantin', flag: '🇦🇷', num: 19, jersey: ['#dc2626','#f8fafc'], stats: [81,81,79,80,79], score: 80 },
+      { id: 'atk-4d', pos: 'ATK', price: 4, mv: '€120M', fc27: 86, age: 21, pot: 92, form: 86, ach: 76, name: 'Désiré Doué', club: 'PSG', league: 'Ligue 1', country: 'Fransa', flag: '🇫🇷', num: 14, jersey: ['#1e3a8a','#dc2626'], stats: [78,82,84,78,78], score: 80 },
+      { id: 'atk-4e', pos: 'ATK', price: 4, mv: '€110M', fc27: 87, age: 25, pot: 90, form: 86, ach: 78, name: 'Bukayo Saka', club: 'Arsenal', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 7, jersey: ['#dc2626','#f8fafc'], stats: [80,82,82,78,78], score: 80 },
+
+      // 5 TL (İkon / Zirve – FC 27: 88–91)
+      { id: 'atk-5a', pos: 'ATK', price: 5, mv: '€80M', fc27: 88, age: 29, pot: 89, form: 89, ach: 86, name: 'Raphinha', club: 'Barcelona', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 11, jersey: ['#1d4ed8','#b91c1c'], stats: [98,99,98,98,97], score: 98 },
+      { id: 'atk-5b', pos: 'ATK', price: 5, mv: '€80M', fc27: 88, age: 29, pot: 88, form: 88, ach: 84, name: 'Luis Díaz', club: 'Bayern Münih', league: 'Bundesliga', country: 'Kolombiya', flag: '🇨🇴', num: 14, jersey: ['#dc2626','#ffffff'], stats: [97,99,100,97,97], score: 98 },
+      { id: 'atk-5c', pos: 'ATK', price: 5, mv: '€140M', fc27: 89, age: 25, pot: 91, form: 89, ach: 86, name: 'Khvicha Kvaratskhelia', club: 'PSG', league: 'Ligue 1', country: 'Gürcistan', flag: '🇬🇪', num: 7, jersey: ['#1e3a8a','#dc2626'], stats: [97,98,100,98,97], score: 98 },
+      { id: 'atk-5d', pos: 'ATK', price: 5, mv: '€140M', fc27: 89, age: 26, pot: 92, form: 88, ach: 94, name: 'Vinicius Júnior', club: 'Real Madrid', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 7, jersey: ['#ffffff','#eab308'], stats: [97,100,100,96,97], score: 98 },
+      { id: 'atk-5e', pos: 'ATK', price: 5, mv: '€18M', fc27: 89, age: 39, pot: 89, form: 86, ach: 100, name: 'Lionel Messi', club: 'Inter Miami', league: 'MLS', country: 'Arjantin', flag: '🇦🇷', num: 10, jersey: ['#f472b6','#111827'], stats: [100,92,100,99,99], score: 98 },
+      { id: 'atk-5f', pos: 'ATK', price: 5, mv: '€85M', fc27: 90, age: 33, pot: 90, form: 92, ach: 88, name: 'Harry Kane', club: 'Bayern Münih', league: 'Bundesliga', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 9, jersey: ['#dc2626','#ffffff'], stats: [100,93,97,100,100], score: 98 },
+      { id: 'atk-5g', pos: 'ATK', price: 5, mv: '€90M', fc27: 90, age: 29, pot: 91, form: 92, ach: 92, name: 'Ousmane Dembélé', club: 'PSG', league: 'Ligue 1', country: 'Fransa', flag: '🇫🇷', num: 10, jersey: ['#1e3a8a','#dc2626'], stats: [97,100,100,97,96], score: 98 },
+      { id: 'atk-5h', pos: 'ATK', price: 5, mv: '€250M', fc27: 90, age: 19, pot: 96, form: 95, ach: 86, name: 'Lamine Yamal', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 10, jersey: ['#1d4ed8','#b91c1c'], stats: [98,99,100,97,96], score: 98 },
+      { id: 'atk-5i', pos: 'ATK', price: 5, mv: '€200M', fc27: 91, age: 28, pot: 92, form: 94, ach: 96, name: 'Kylian Mbappé', club: 'Real Madrid', league: 'La Liga', country: 'Fransa', flag: '🇫🇷', num: 9, jersey: ['#ffffff','#eab308'], stats: [100,100,98,98,94], score: 98 },
+      { id: 'atk-5j', pos: 'ATK', price: 5, mv: '€220M', fc27: 91, age: 26, pot: 93, form: 93, ach: 90, name: 'Erling Haaland', club: 'Manchester City', league: 'Premier League', country: 'Norveç', flag: '🇳🇴', num: 9, jersey: ['#38bdf8','#f8fafc'], stats: [100,98,92,100,100], score: 98 }
+    ];
+
+    // Her yeni maçta 4 pozisyon x 5 fiyat seviyesinden 1'er rastgele futbolcu seçilir (toplam 20).
+    // Önceki maçtaki oyuncular mümkün olduğunca tekrarlanmaz.
+    // ===================== İKONLAR (EFSANE ESKİ FUTBOLCULAR) =====================
+    const ICONS_DATABASE = [
+      // ===================== KL – KALECİ =====================
+      { id: 'ikl-1a', pos: 'KL', price: 1, mv: '1970-80s', fc27: 84, age: 28, pot: 85, form: 77, ach: 74, name: 'Şenol Güneş', club: 'Trabzonspor', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#7f1d1d','#38bdf8'], stats: [21,21,20,19,19], score: 20 },
+      { id: 'ikl-1b', pos: 'KL', price: 1, mv: '1990s', fc27: 83, age: 29, pot: 84, form: 76, ach: 72, name: 'Engin İpekoğlu', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#facc15','#1e3a8a'], stats: [20,21,20,20,19], score: 20 },
+
+      { id: 'ikl-2a', pos: 'KL', price: 2, mv: '1990-00s', fc27: 85, age: 29, pot: 86, form: 78, ach: 78, name: 'Rüştü Reçber', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#facc15','#1e3a8a'], stats: [42,38,41,39,40], score: 40 },
+      { id: 'ikl-2b', pos: 'KL', price: 2, mv: '2000-10s', fc27: 86, age: 28, pot: 87, form: 81, ach: 80, name: 'Volkan Demirel', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 1, jersey: ['#facc15','#1e3a8a'], stats: [42,39,40,42,37], score: 40 },
+      { id: 'ikl-2c', pos: 'KL', price: 2, mv: '1990-00s', fc27: 87, age: 30, pot: 88, form: 83, ach: 90, name: 'Claudio Taffarel', club: 'Galatasaray', league: 'Süper Lig', country: 'Brezilya', flag: '🇧🇷', num: 1, jersey: ['#dc2626','#facc15'], stats: [41,42,40,39,38], score: 40 },
+
+      { id: 'ikl-3a', pos: 'KL', price: 3, mv: '2000s', fc27: 88, age: 29, pot: 89, form: 85, ach: 88, name: 'Dida', club: 'AC Milan', league: 'Serie A', country: 'Brezilya', flag: '🇧🇷', num: 1, jersey: ['#dc2626','#111827'], stats: [63,58,60,61,58], score: 60 },
+      { id: 'ikl-3b', pos: 'KL', price: 3, mv: '1990-00s', fc27: 88, age: 28, pot: 89, form: 84, ach: 91, name: 'Fabien Barthez', club: 'Manchester Utd', league: 'Premier League', country: 'Fransa', flag: '🇫🇷', num: 1, jersey: ['#dc2626','#111827'], stats: [61,59,62,58,60], score: 60 },
+
+      { id: 'ikl-4a', pos: 'KL', price: 4, mv: '2000s', fc27: 90, age: 34, pot: 91, form: 88, ach: 94, name: 'Edwin van der Sar', club: 'Manchester Utd', league: 'Premier League', country: 'Hollanda', flag: '🇳🇱', num: 1, jersey: ['#dc2626','#ffffff'], stats: [79,82,78,83,78], score: 80 },
+      { id: 'ikl-4b', pos: 'KL', price: 4, mv: '2000-10s', fc27: 90, age: 27, pot: 91, form: 89, ach: 93, name: 'Petr Čech', club: 'Chelsea', league: 'Premier League', country: 'Çekya', flag: '🇨🇿', num: 1, jersey: ['#1d4ed8','#ffffff'], stats: [81,82,79,82,76], score: 80 },
+      { id: 'ikl-4c', pos: 'KL', price: 4, mv: '1990-00s', fc27: 91, age: 31, pot: 92, form: 90, ach: 95, name: 'Oliver Kahn', club: 'Bayern Münih', league: 'Bundesliga', country: 'Almanya', flag: '🇩🇪', num: 1, jersey: ['#dc2626','#ffffff'], stats: [83,82,81,80,74], score: 80 },
+
+      { id: 'ikl-5a', pos: 'KL', price: 5, mv: '2000-10s', fc27: 93, age: 28, pot: 94, form: 93, ach: 96, name: 'Gianluigi Buffon', club: 'Juventus', league: 'Serie A', country: 'İtalya', flag: '🇮🇹', num: 1, jersey: ['#111827','#ffffff'], stats: [99,99,98,98,96], score: 98 },
+      { id: 'ikl-5b', pos: 'KL', price: 5, mv: '2000-10s', fc27: 92, age: 27, pot: 93, form: 92, ach: 98, name: 'Iker Casillas', club: 'Real Madrid', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 1, jersey: ['#ffffff','#eab308'], stats: [99,98,99,96,98], score: 98 },
+      { id: 'ikl-5c', pos: 'KL', price: 5, mv: '1960s', fc27: 94, age: 30, pot: 95, form: 95, ach: 97, name: 'Lev Yashin', club: 'Dinamo Moskova', league: 'Premier Liga', country: 'Rusya', flag: '🇷🇺', num: 1, jersey: ['#111827','#38bdf8'], stats: [100,99,99,98,94], score: 98 },
+
+      // ===================== DEF – DEFANS =====================
+      { id: 'idef-1a', pos: 'DEF', price: 1, mv: '1990-00s', fc27: 84, age: 28, pot: 85, form: 78, ach: 72, name: 'Alpay Özalan', club: 'Aston Villa', league: 'Premier League', country: 'Türkiye', flag: '🇹🇷', num: 4, jersey: ['#7f1d1d','#38bdf8'], stats: [20,22,18,21,19], score: 20 },
+      { id: 'idef-1b', pos: 'DEF', price: 1, mv: '1990-00s', fc27: 83, age: 27, pot: 84, form: 77, ach: 78, name: 'Ümit Davala', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 22, jersey: ['#dc2626','#facc15'], stats: [19,20,21,20,20], score: 20 },
+
+      { id: 'idef-2a', pos: 'DEF', price: 2, mv: '1990-00s', fc27: 85, age: 29, pot: 86, form: 80, ach: 82, name: 'Bülent Korkmaz', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 3, jersey: ['#dc2626','#facc15'], stats: [43,43,35,40,39], score: 40 },
+      { id: 'idef-2b', pos: 'DEF', price: 2, mv: '2000-10s', fc27: 86, age: 27, pot: 87, form: 82, ach: 78, name: 'Gökhan Gönül', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 77, jersey: ['#facc15','#1e3a8a'], stats: [38,39,44,37,42], score: 40 },
+      { id: 'idef-2c', pos: 'DEF', price: 2, mv: '2000s', fc27: 86, age: 28, pot: 87, form: 83, ach: 80, name: 'Diego Lugano', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Uruguay', flag: '🇺🇾', num: 2, jersey: ['#facc15','#1e3a8a'], stats: [42,43,34,42,39], score: 40 },
+
+      { id: 'idef-3a', pos: 'DEF', price: 3, mv: '2000s', fc27: 90, age: 28, pot: 91, form: 88, ach: 91, name: 'Rio Ferdinand', club: 'Manchester Utd', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 5, jersey: ['#dc2626','#ffffff'], stats: [62,60,60,59,59], score: 60 },
+      { id: 'idef-3b', pos: 'DEF', price: 3, mv: '2000s', fc27: 90, age: 29, pot: 91, form: 89, ach: 93, name: 'Javier Zanetti', club: 'Inter', league: 'Serie A', country: 'Arjantin', flag: '🇦🇷', num: 4, jersey: ['#1d4ed8','#111827'], stats: [61,60,61,56,62], score: 60 },
+      { id: 'idef-3c', pos: 'DEF', price: 3, mv: '1980-90s', fc27: 90, age: 28, pot: 91, form: 89, ach: 94, name: 'Ronald Koeman', club: 'Barcelona', league: 'La Liga', country: 'Hollanda', flag: '🇳🇱', num: 4, jersey: ['#1d4ed8','#b91c1c'], stats: [60,61,56,61,62], score: 60 },
+
+      { id: 'idef-4a', pos: 'DEF', price: 4, mv: '2000s', fc27: 91, age: 28, pot: 92, form: 90, ach: 97, name: 'Carles Puyol', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 5, jersey: ['#1d4ed8','#b91c1c'], stats: [83,84,74,80,79], score: 80 },
+      { id: 'idef-4b', pos: 'DEF', price: 4, mv: '2000-10s', fc27: 90, age: 28, pot: 91, form: 89, ach: 98, name: 'Marcelo', club: 'Real Madrid', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 12, jersey: ['#ffffff','#eab308'], stats: [77,78,83,75,87], score: 80 },
+      { id: 'idef-4c', pos: 'DEF', price: 4, mv: '2000-10s', fc27: 91, age: 29, pot: 92, form: 90, ach: 98, name: 'Sergio Ramos', club: 'Real Madrid', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 4, jersey: ['#ffffff','#eab308'], stats: [82,82,77,81,78], score: 80 },
+
+      { id: 'idef-5a', pos: 'DEF', price: 5, mv: '1990-00s', fc27: 92, age: 27, pot: 93, form: 92, ach: 95, name: 'Roberto Carlos', club: 'Real Madrid', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 3, jersey: ['#ffffff','#eab308'], stats: [94,99,100,97,100], score: 98 },
+      { id: 'idef-5b', pos: 'DEF', price: 5, mv: '1990-00s', fc27: 93, age: 28, pot: 94, form: 93, ach: 97, name: 'Cafu', club: 'AC Milan', league: 'Serie A', country: 'Brezilya', flag: '🇧🇷', num: 2, jersey: ['#dc2626','#111827'], stats: [96,97,100,97,100], score: 98 },
+      { id: 'idef-5c', pos: 'DEF', price: 5, mv: '1990-00s', fc27: 95, age: 28, pot: 96, form: 95, ach: 98, name: 'Paolo Maldini', club: 'AC Milan', league: 'Serie A', country: 'İtalya', flag: '🇮🇹', num: 3, jersey: ['#dc2626','#111827'], stats: [99,97,97,98,99], score: 98 },
+      { id: 'idef-5d', pos: 'DEF', price: 5, mv: '1970s', fc27: 95, age: 27, pot: 96, form: 96, ach: 99, name: 'Franz Beckenbauer', club: 'Bayern Münih', league: 'Bundesliga', country: 'Almanya', flag: '🇩🇪', num: 5, jersey: ['#dc2626','#ffffff'], stats: [98,97,97,99,99], score: 98 },
+
+      // ===================== ORT – ORTA SAHA =====================
+      { id: 'iort-1a', pos: 'ORT', price: 1, mv: '1990-00s', fc27: 84, age: 26, pot: 85, form: 80, ach: 82, name: 'Okan Buruk', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 7, jersey: ['#dc2626','#facc15'], stats: [20,19,20,20,21], score: 20 },
+      { id: 'iort-1b', pos: 'ORT', price: 1, mv: '2000s', fc27: 85, age: 29, pot: 86, form: 81, ach: 78, name: 'Tugay Kerimoğlu', club: 'Blackburn', league: 'Premier League', country: 'Türkiye', flag: '🇹🇷', num: 5, jersey: ['#2563eb','#ffffff'], stats: [22,22,20,17,19], score: 20 },
+      { id: 'iort-1c', pos: 'ORT', price: 1, mv: '2000s', fc27: 84, age: 27, pot: 85, form: 79, ach: 78, name: 'Hasan Şaş', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 11, jersey: ['#dc2626','#facc15'], stats: [20,20,22,19,19], score: 20 },
+
+      { id: 'iort-2a', pos: 'ORT', price: 2, mv: '2000s', fc27: 86, age: 26, pot: 87, form: 82, ach: 82, name: 'Emre Belözoğlu', club: 'Inter', league: 'Serie A', country: 'Türkiye', flag: '🇹🇷', num: 5, jersey: ['#1d4ed8','#111827'], stats: [42,41,41,37,39], score: 40 },
+      { id: 'iort-2b', pos: 'ORT', price: 2, mv: '1990-00s', fc27: 87, age: 27, pot: 89, form: 85, ach: 79, name: 'Sergen Yalçın', club: 'Beşiktaş', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 10, jersey: ['#111827','#ffffff'], stats: [44,45,44,35,32], score: 40 },
+      { id: 'iort-2c', pos: 'ORT', price: 2, mv: '2000s', fc27: 88, age: 29, pot: 89, form: 88, ach: 84, name: 'Alex de Souza', club: 'Fenerbahçe', league: 'Süper Lig', country: 'Brezilya', flag: '🇧🇷', num: 10, jersey: ['#facc15','#1e3a8a'], stats: [45,45,43,34,33], score: 40 },
+
+      { id: 'iort-3a', pos: 'ORT', price: 3, mv: '1990s', fc27: 89, age: 31, pot: 90, form: 89, ach: 90, name: 'Gheorghe Hagi', club: 'Galatasaray', league: 'Süper Lig', country: 'Romanya', flag: '🇷🇴', num: 10, jersey: ['#dc2626','#facc15'], stats: [65,66,65,53,51], score: 60 },
+      { id: 'iort-3b', pos: 'ORT', price: 3, mv: '2000-10s', fc27: 89, age: 27, pot: 90, form: 89, ach: 92, name: 'Wesley Sneijder', club: 'Inter', league: 'Serie A', country: 'Hollanda', flag: '🇳🇱', num: 10, jersey: ['#1d4ed8','#111827'], stats: [64,64,62,55,55], score: 60 },
+      { id: 'iort-3c', pos: 'ORT', price: 3, mv: '2000s', fc27: 90, age: 28, pot: 91, form: 90, ach: 92, name: 'Frank Lampard', club: 'Chelsea', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 8, jersey: ['#1d4ed8','#ffffff'], stats: [61,62,59,61,57], score: 60 },
+      { id: 'iort-3d', pos: 'ORT', price: 3, mv: '2000s', fc27: 90, age: 27, pot: 91, form: 90, ach: 89, name: 'Steven Gerrard', club: 'Liverpool', league: 'Premier League', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', num: 8, jersey: ['#dc2626','#ffffff'], stats: [61,60,59,62,58], score: 60 },
+
+      { id: 'iort-4a', pos: 'ORT', price: 4, mv: '2000s', fc27: 91, age: 28, pot: 92, form: 90, ach: 95, name: 'Andrea Pirlo', club: 'AC Milan', league: 'Serie A', country: 'İtalya', flag: '🇮🇹', num: 21, jersey: ['#dc2626','#111827'], stats: [86,86,83,72,73], score: 80 },
+      { id: 'iort-4b', pos: 'ORT', price: 4, mv: '2000s', fc27: 91, age: 25, pot: 93, form: 92, ach: 93, name: 'Kaká', club: 'AC Milan', league: 'Serie A', country: 'Brezilya', flag: '🇧🇷', num: 22, jersey: ['#dc2626','#111827'], stats: [81,82,85,78,74], score: 80 },
+      { id: 'iort-4c', pos: 'ORT', price: 4, mv: '2010s', fc27: 91, age: 28, pot: 92, form: 90, ach: 98, name: 'Toni Kroos', club: 'Real Madrid', league: 'La Liga', country: 'Almanya', flag: '🇩🇪', num: 8, jersey: ['#ffffff','#eab308'], stats: [87,86,83,72,72], score: 80 },
+      { id: 'iort-4d', pos: 'ORT', price: 4, mv: '2010s', fc27: 90, age: 28, pot: 91, form: 90, ach: 96, name: "N'Golo Kanté", club: 'Chelsea', league: 'Premier League', country: 'Fransa', flag: '🇫🇷', num: 7, jersey: ['#1d4ed8','#ffffff'], stats: [77,77,78,83,85], score: 80 },
+
+      { id: 'iort-5a', pos: 'ORT', price: 5, mv: '2000-10s', fc27: 92, age: 29, pot: 93, form: 92, ach: 98, name: 'Xavi Hernández', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 6, jersey: ['#1d4ed8','#b91c1c'], stats: [100,100,100,94,96], score: 98 },
+      { id: 'iort-5b', pos: 'ORT', price: 5, mv: '2000-10s', fc27: 92, age: 27, pot: 93, form: 92, ach: 98, name: 'Andrés Iniesta', club: 'Barcelona', league: 'La Liga', country: 'İspanya', flag: '🇪🇸', num: 8, jersey: ['#1d4ed8','#b91c1c'], stats: [100,100,100,94,96], score: 98 },
+      { id: 'iort-5c', pos: 'ORT', price: 5, mv: '1990-00s', fc27: 95, age: 28, pot: 96, form: 96, ach: 98, name: 'Zinedine Zidane', club: 'Real Madrid', league: 'La Liga', country: 'Fransa', flag: '🇫🇷', num: 5, jersey: ['#ffffff','#eab308'], stats: [99,99,100,96,96], score: 98 },
+      { id: 'iort-5d', pos: 'ORT', price: 5, mv: '2000s', fc27: 94, age: 26, pot: 96, form: 97, ach: 96, name: 'Ronaldinho', club: 'Barcelona', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 10, jersey: ['#1d4ed8','#b91c1c'], stats: [99,99,100,97,95], score: 98 },
+      { id: 'iort-5e', pos: 'ORT', price: 5, mv: '1970s', fc27: 95, age: 26, pot: 96, form: 96, ach: 97, name: 'Johan Cruyff', club: 'Ajax', league: 'Eredivisie', country: 'Hollanda', flag: '🇳🇱', num: 14, jersey: ['#ffffff','#dc2626'], stats: [99,100,100,96,95], score: 98 },
+
+      // ===================== ATK – FORVET =====================
+      { id: 'iatk-1a', pos: 'ATK', price: 1, mv: '2000s', fc27: 84, age: 26, pot: 85, form: 81, ach: 74, name: 'İlhan Mansız', club: 'Beşiktaş', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 26, jersey: ['#111827','#ffffff'], stats: [21,21,20,19,19], score: 20 },
+      { id: 'iatk-1b', pos: 'ATK', price: 1, mv: '1990-00s', fc27: 83, age: 28, pot: 84, form: 79, ach: 80, name: 'Arif Erdem', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 6, jersey: ['#dc2626','#facc15'], stats: [20,21,20,19,20], score: 20 },
+
+      { id: 'iatk-2a', pos: 'ATK', price: 2, mv: '2000s', fc27: 86, age: 26, pot: 87, form: 84, ach: 76, name: 'Nihat Kahveci', club: 'Villarreal', league: 'La Liga', country: 'Türkiye', flag: '🇹🇷', num: 15, jersey: ['#facc15','#1e3a8a'], stats: [42,43,39,40,36], score: 40 },
+      { id: 'iatk-2b', pos: 'ATK', price: 2, mv: '1990-00s', fc27: 87, age: 28, pot: 88, form: 86, ach: 88, name: 'Hakan Şükür', club: 'Galatasaray', league: 'Süper Lig', country: 'Türkiye', flag: '🇹🇷', num: 9, jersey: ['#dc2626','#facc15'], stats: [42,39,36,41,42], score: 40 },
+
+      { id: 'iatk-3a', pos: 'ATK', price: 3, mv: '2000-10s', fc27: 89, age: 29, pot: 90, form: 89, ach: 92, name: 'Didier Drogba', club: 'Galatasaray', league: 'Süper Lig', country: 'Fildişi Sahili', flag: '🇨🇮', num: 11, jersey: ['#dc2626','#facc15'], stats: [62,59,57,62,60], score: 60 },
+      { id: 'iatk-3b', pos: 'ATK', price: 3, mv: '2000s', fc27: 90, age: 27, pot: 91, form: 90, ach: 94, name: "Samuel Eto'o", club: 'Barcelona', league: 'La Liga', country: 'Kamerun', flag: '🇨🇲', num: 9, jersey: ['#1d4ed8','#b91c1c'], stats: [61,62,59,59,59], score: 60 },
+      { id: 'iatk-3c', pos: 'ATK', price: 3, mv: '2000s', fc27: 90, age: 27, pot: 91, form: 90, ach: 92, name: 'Andriy Shevchenko', club: 'AC Milan', league: 'Serie A', country: 'Ukrayna', flag: '🇺🇦', num: 7, jersey: ['#dc2626','#111827'], stats: [62,60,58,61,59], score: 60 },
+
+      { id: 'iatk-4a', pos: 'ATK', price: 4, mv: '2000-10s', fc27: 91, age: 30, pot: 92, form: 91, ach: 94, name: 'Zlatan Ibrahimović', club: 'AC Milan', league: 'Serie A', country: 'İsveç', flag: '🇸🇪', num: 11, jersey: ['#dc2626','#111827'], stats: [82,76,79,83,80], score: 80 },
+      { id: 'iatk-4b', pos: 'ATK', price: 4, mv: '1960s', fc27: 93, age: 25, pot: 94, form: 94, ach: 94, name: 'Eusébio', club: 'Benfica', league: 'Liga Portugal', country: 'Portekiz', flag: '🇵🇹', num: 13, jersey: ['#dc2626','#ffffff'], stats: [82,82,79,80,77], score: 80 },
+      { id: 'iatk-4c', pos: 'ATK', price: 4, mv: '1990s', fc27: 92, age: 27, pot: 93, form: 92, ach: 96, name: 'Rivaldo', club: 'Barcelona', league: 'La Liga', country: 'Brezilya', flag: '🇧🇷', num: 10, jersey: ['#1d4ed8','#b91c1c'], stats: [81,78,82,81,78], score: 80 },
+
+      { id: 'iatk-5a', pos: 'ATK', price: 5, mv: '2000s', fc27: 93, age: 26, pot: 94, form: 94, ach: 95, name: 'Thierry Henry', club: 'Arsenal', league: 'Premier League', country: 'Fransa', flag: '🇫🇷', num: 14, jersey: ['#dc2626','#ffffff'], stats: [100,100,98,96,96], score: 98 },
+      { id: 'iatk-5b', pos: 'ATK', price: 5, mv: '1990-00s', fc27: 94, age: 24, pot: 96, form: 96, ach: 96, name: 'Ronaldo Nazário', club: 'Inter', league: 'Serie A', country: 'Brezilya', flag: '🇧🇷', num: 9, jersey: ['#1d4ed8','#111827'], stats: [100,100,100,95,95], score: 98 },
+      { id: 'iatk-5c', pos: 'ATK', price: 5, mv: '1960s', fc27: 96, age: 25, pot: 98, form: 98, ach: 100, name: 'Pelé', club: 'Santos', league: 'Série A', country: 'Brezilya', flag: '🇧🇷', num: 10, jersey: ['#ffffff','#111827'], stats: [99,98,98,98,97], score: 98 },
+      { id: 'iatk-5d', pos: 'ATK', price: 5, mv: '1980s', fc27: 96, age: 26, pot: 98, form: 99, ach: 98, name: 'Diego Maradona', club: 'Napoli', league: 'Serie A', country: 'Arjantin', flag: '🇦🇷', num: 10, jersey: ['#38bdf8','#ffffff'], stats: [98,98,100,97,97], score: 98 },
+      { id: 'iatk-5e', pos: 'ATK', price: 5, mv: '2010s', fc27: 96, age: 25, pot: 99, form: 99, ach: 100, name: 'Lionel Messi', club: 'Barcelona', league: 'La Liga', country: 'Arjantin', flag: '🇦🇷', num: 10, jersey: ['#1d4ed8','#b91c1c'], stats: [99,97,100,98,96], score: 98 },
+      { id: 'iatk-5f', pos: 'ATK', price: 5, mv: '2010s', fc27: 96, age: 28, pot: 98, form: 98, ach: 100, name: 'Cristiano Ronaldo', club: 'Real Madrid', league: 'La Liga', country: 'Portekiz', flag: '🇵🇹', num: 7, jersey: ['#ffffff','#eab308'], stats: [99,98,96,99,98], score: 98 }
+    ];
+
+    const ICONS_SYNERGIES = [
+      { pair: ['iort-5c', 'iatk-5f'], reason: 'Galácticos Zirve (Zidane–Cristiano)' },
+      { pair: ['iort-5c', 'idef-5a'], reason: 'Real Madrid 2002 Efsaneleri' },
+      { pair: ['ikl-5b', 'idef-5a'], reason: 'Bernabéu Savunma Efsanesi' },
+      { pair: ['iort-5c', 'iatk-5b'], reason: 'Galácticos Şöleni (Zidane–R9)' },
+      { pair: ['idef-4c', 'iort-4c'], reason: 'Üç Peşe ŞL Omurgası (Ramos–Kroos)' },
+      { pair: ['iort-5a', 'iort-5b'], reason: 'Xavi–Iniesta Altın Orta Saha' },
+      { pair: ['iort-5b', 'iatk-5e'], reason: 'La Masia Büyüsü (Iniesta–Messi)' },
+      { pair: ['iort-5d', 'iatk-5e'], reason: 'Ronaldinho–Messi Dönem Geçişi' },
+      { pair: ['iort-5d', 'iatk-3b'], reason: 'Barça 2006 Hücum Hattı' },
+      { pair: ['iort-5e', 'iatk-5e'], reason: 'Total Futbol Dahileri' },
+      { pair: ['idef-4a', 'iort-5a'], reason: 'Katalan Omurga' },
+      { pair: ['idef-5c', 'iort-4a'], reason: 'AC Milan Altın Çağ' },
+      { pair: ['idef-5c', 'iort-4b'], reason: 'Rossoneri 2007 Efsanesi' },
+      { pair: ['idef-5c', 'idef-5b'], reason: 'Milan Efsane Savunma Hattı' },
+      { pair: ['iort-4a', 'iatk-3c'], reason: 'Pirlo–Sheva San Siro Bağlantısı' },
+      { pair: ['ikl-2c', 'idef-2a'], reason: 'UEFA 2000 Savunma Duvarı' },
+      { pair: ['iort-3a', 'iatk-2b'], reason: 'Hagi–Hakan Şükür Altın İkili' },
+      { pair: ['iort-1a', 'iort-3a'], reason: 'Galatasaray 2000 Orta Sahası' },
+      { pair: ['iort-3a', 'iatk-3a'], reason: 'Ali Sami Yen İkonları' },
+      { pair: ['ikl-2b', 'idef-2c'], reason: 'Kadıköy Duvarı (Volkan–Lugano)' },
+      { pair: ['iort-2c', 'idef-2b'], reason: 'Fenerbahçe Sağ Koridor' },
+      { pair: ['iort-2b', 'iatk-1a'], reason: 'Beşiktaş İnönü Efsaneleri' },
+      { pair: ['ikl-4a', 'idef-3a'], reason: 'Old Trafford Duvarı' },
+      { pair: ['ikl-4b', 'iort-3c'], reason: 'Stamford Bridge Efsaneleri' },
+      { pair: ['iatk-5d', 'iatk-5e'], reason: 'Arjantin 10 Numaralar' },
+      { pair: ['idef-5a', 'iatk-5b'], reason: 'Brezilya 2002 Samba' },
+      { pair: ['iort-5d', 'iort-4b'], reason: 'Seleção Büyücüleri' }
+    ];
+
+    let gameMode = 'current'; // 'current' | 'icons'
+    function getActiveDB() {
+      return gameMode === 'icons' ? ICONS_DATABASE : PLAYERS_DATABASE;
+    }
+    function getActiveSynergies() {
+      return gameMode === 'icons' ? ICONS_SYNERGIES : SPECIAL_SYNERGIES;
+    }
+
+    let previousPoolIds = new Set();
+    let activePool = [];
+
+    function drawGamePool(avoidIds = new Set()) {
+      const drawn = [];
+      const usedInMatch = new Set();
+      ROUNDS.forEach(round => {
+        for (let price = 1; price <= 5; price++) {
+          const candidates = getActiveDB().filter(
+            p => p.pos === round.pos && p.price === price && !usedInMatch.has(p.id)
+          );
+          const fresh = candidates.filter(p => !avoidIds.has(p.id));
+          const source = fresh.length > 0 ? fresh : candidates;
+          const pick = source[Math.floor(Math.random() * source.length)];
+          usedInMatch.add(pick.id);
+          drawn.push({ ...pick, poolSlot: round.slot });
+        }
+      });
+      previousPoolIds = new Set(drawn.map(p => p.id));
+      return drawn;
+    }
+
+    activePool = drawGamePool(new Set());
+
+    // Special on-field tactical synergy pairs (+3 chemistry bonus each)
+    const SPECIAL_SYNERGIES = [
+      { pair: ['ort-3c', 'atk-5i'], reason: 'Arda Asist – Mbappé Bitiricilik' },
+      { pair: ['ort-5f', 'atk-5i'], reason: 'Bellingham–Mbappé Hücum Sinerjisi' },
+      { pair: ['ort-5f', 'atk-5d'], reason: 'Madrid Altın İkili' },
+      { pair: ['ort-3c', 'atk-3e'], reason: 'Genç Millî İkili (Arda–Kenan)' },
+      { pair: ['ort-4a', 'atk-3e'], reason: 'Serie A Millî Bağlantı' },
+      { pair: ['kl-4c', 'def-4e'], reason: 'Barça Savunma Çıkışı' },
+      { pair: ['def-4e', 'ort-5e'], reason: 'Barça Pas Üçgeni' },
+      { pair: ['ort-5e', 'atk-5h'], reason: 'Pedri–Yamal Barça Sinerjisi' },
+      { pair: ['ort-5e', 'ort-5i'], reason: 'İspanya & Barça Orta Saha Duvarı' },
+      { pair: ['kl-5b', 'atk-5j'], reason: 'Etihad Omurgası' },
+      { pair: ['kl-4e', 'def-5c'], reason: 'Anfield Efsane Tandem' },
+      { pair: ['kl-5c', 'def-5c'], reason: 'Tecrübeli Duvarlar' },
+      { pair: ['kl-3b', 'def-2d'], reason: 'Galatasaray Savunma Hattı' },
+      { pair: ['atk-4a', 'atk-3a'], reason: 'Rams Park Hücum Gücü' },
+      { pair: ['kl-5a', 'def-5b'], reason: 'Emirates Kale Duvarı' },
+      { pair: ['def-5b', 'ort-5a'], reason: 'Arsenal Merkez Omurga' },
+      { pair: ['ort-5a', 'atk-4e'], reason: 'Arsenal Sağ Koridor' },
+      { pair: ['def-5a', 'atk-5c'], reason: 'PSG Hız Bağlantısı' },
+      { pair: ['def-5f', 'ort-5h'], reason: 'PSG Portekiz Bağlantısı' },
+      { pair: ['ort-3a', 'kl-3a'], reason: 'Beşiktaş Omurgası' },
+      { pair: ['ort-5g', 'atk-5f'], reason: 'Bayern Hücum İkilisi' }
+    ];
+
+    // =========================================================================
+    // 2. OYUN DURUMU (STATE) VE SES EFEKTLERİ
+    // =========================================================================
+    let state = createInitialState();
+    let pendingPickId = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+    let resultsChart = null;
+
+    function createInitialState() {
+      return {
+        roundIndex: 0,      // 0..4 (5 = completed)
+        turnInRound: 0,     // 0 or 1
+        completed: false,
+        takenBy: {},        // playerId -> 'p1' | 'p2'
+        players: {
+          p1: { id: 'p1', name: '1. Oyuncu', budget: INITIAL_BUDGET, squad: {} },
+          p2: { id: 'p2', name: '2. Oyuncu', budget: INITIAL_BUDGET, squad: {} }
+        }
+      };
+    }
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.14, type = 'triangle', delay = 0, gainVal = 0.08) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playPickSound() {
+      playTone(523.25, 0.12, 'triangle', 0, 0.09);
+      playTone(659.25, 0.16, 'triangle', 0.07, 0.09);
+      playTone(783.99, 0.22, 'sine', 0.14, 0.08);
+    }
+
+    function playRoundSound() {
+      playTone(440, 0.12, 'sine', 0, 0.07);
+      playTone(554.37, 0.12, 'sine', 0.08, 0.07);
+      playTone(659.25, 0.25, 'triangle', 0.16, 0.09);
+    }
+
+    function playVictorySound() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, 0.35, 'triangle', i * 0.11, 0.09);
+      });
+    }
+
+    // =========================================================================
+    // 3. YARDIMCI FONKSİYONLAR: SIRA, BÜTÇE, KİMYA
+    // =========================================================================
+    function getCurrentRound() {
+      return state.completed ? null : ROUNDS[state.roundIndex];
+    }
+
+    function getActivePlayerKey() {
+      const round = getCurrentRound();
+      if (!round) return null;
+      return round.order[state.turnInRound];
+    }
+
+    function getRemainingPicksAfter(playerKey) {
+      const currentPickedCount = Object.keys(state.players[playerKey].squad).length;
+      return Math.max(0, ROUNDS.length - (currentPickedCount + 1));
+    }
+
+    function getMaxSpendableNow(playerKey) {
+      const p = state.players[playerKey];
+      const reserve = getRemainingPicksAfter(playerKey) * 1; // Her kalan pozisyon en az 1 TL gerektirir
+      return Math.max(0, p.budget - reserve);
+    }
+
+    function canAffordPlayer(playerKey, candidate) {
+      return candidate.price <= getMaxSpendableNow(playerKey) && candidate.price <= state.players[playerKey].budget;
+    }
+
+    function calculateBaseScore(squadObj) {
+      return Object.values(squadObj).reduce((sum, pl) => sum + pl.score, 0);
+    }
+
+    function calculateSpent(squadObj) {
+      return Object.values(squadObj).reduce((sum, pl) => sum + pl.price, 0);
+    }
+
+    function calculateChemistry(squadObj) {
+      const list = Object.values(squadObj);
+      let total = 0;
+      const links = [];
+
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i];
+          const b = list[j];
+          const pairBonusReasons = [];
+          let pairPoints = 0;
+
+          if (a.club === b.club) {
+            pairPoints += 8;
+            pairBonusReasons.push(`Aynı kulüp (${a.club}) +8`);
+          } else if (a.league === b.league) {
+            pairPoints += 4;
+            pairBonusReasons.push(`Aynı lig (${a.league}) +4`);
+          }
+
+          if (a.country === b.country) {
+            pairPoints += 5;
+            pairBonusReasons.push(`Aynı ülke (${a.country}) +5`);
+          }
+
+          const spec = getActiveSynergies().find(
+            s => (s.pair[0] === a.id && s.pair[1] === b.id) || (s.pair[0] === b.id && s.pair[1] === a.id)
+          );
+          if (spec) {
+            pairPoints += 3;
+            pairBonusReasons.push(`${spec.reason} +3`);
+          }
+
+          if (pairPoints > 0) {
+            total += pairPoints;
+            links.push({
+              a: a.name,
+              b: b.name,
+              points: pairPoints,
+              reasons: pairBonusReasons
+            });
+          }
+        }
+      }
+
+      return { total, links };
+    }
+
+    function buildJerseySVG(player, size = 64) {
+      const [c1, c2] = player.jersey;
+      const textDark = (c1.toLowerCase() === '#f8fafc' || c1.toLowerCase() === '#ffffff' || c1.toLowerCase() === '#ffed00');
+      const numColor = textDark ? '#0f172a' : '#f8fafc';
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 100 100" class="drop-shadow-lg shrink-0" aria-hidden="true">
+          <defs>
+            <linearGradient id="jg-${player.id}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${c1}" />
+              <stop offset="100%" stop-color="${c2}" />
+            </linearGradient>
+          </defs>
+          <path d="M30 14 L40 14 Q50 26 60 14 L70 14 L90 29 L81 47 L71 42 L71 88 Q50 92 29 88 L29 42 L19 47 L10 29 Z"
+                fill="url(#jg-${player.id})" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linejoin="round" />
+          <path d="M40 14 Q50 27 60 14" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="3" />
+          <text x="50" y="61" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="28" fill="${numColor}" opacity="0.96">${player.num}</text>
+        </svg>
+      `;
+    }
+
+    function showToast(msg, tone = 'emerald') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        emerald: 'bg-emerald-950/95 border-emerald-400/50 text-emerald-100',
+        sky: 'bg-sky-950/95 border-sky-400/50 text-sky-100',
+        amber: 'bg-amber-950/95 border-amber-400/50 text-amber-100',
+        rose: 'bg-rose-950/95 border-rose-400/50 text-rose-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-semibold shadow-2xl transition-all duration-300 fade-slide ${colors[tone] || colors.emerald}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 4. RENDER FONKSİYONLARI
+    // =========================================================================
+    function renderAll() {
+      renderHUD();
+      renderProgressStepper();
+      if (state.completed) {
+        document.getElementById('turn-banner').classList.add('hidden');
+        document.getElementById('draft-section').classList.add('hidden');
+        document.getElementById('results-section').classList.remove('hidden');
+        renderResults();
+      } else {
+        document.getElementById('turn-banner').classList.remove('hidden');
+        document.getElementById('draft-section').classList.remove('hidden');
+        document.getElementById('results-section').classList.add('hidden');
+        renderTurnBanner();
+        renderCards();
+      }
+      renderSquadPanel('p1');
+      renderSquadPanel('p2');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderHUD() {
+      const p1 = state.players.p1;
+      const p2 = state.players.p2;
+      const p1Chem = calculateChemistry(p1.squad).total;
+      const p2Chem = calculateChemistry(p2.squad).total;
+
+      document.getElementById('hud-p1-budget').textContent = `${p1.budget} TL`;
+      document.getElementById('hud-p1-count').textContent = `${Object.keys(p1.squad).length}/${ROUNDS.length}`;
+      document.getElementById('hud-p1-score').textContent = `${calculateBaseScore(p1.squad)} P`;
+      document.getElementById('hud-p1-chem').textContent = `+${p1Chem} K`;
+
+      document.getElementById('hud-p2-budget').textContent = `${p2.budget} TL`;
+      document.getElementById('hud-p2-count').textContent = `${Object.keys(p2.squad).length}/${ROUNDS.length}`;
+      document.getElementById('hud-p2-score').textContent = `${calculateBaseScore(p2.squad)} P`;
+      document.getElementById('hud-p2-chem').textContent = `+${p2Chem} K`;
+
+      const hudP1 = document.getElementById('hud-p1');
+      const hudP2 = document.getElementById('hud-p2');
+      hudP1.classList.remove('active-turn-p1');
+      hudP2.classList.remove('active-turn-p2');
+
+      if (state.completed) {
+        document.getElementById('hud-round-text').textContent = 'Oyun Bitti';
+        document.getElementById('hud-pos-text').textContent = 'Sonuç Ekranı';
+        const turnEl = document.getElementById('hud-turn-text');
+        turnEl.textContent = `${ROUNDS.length}/${ROUNDS.length} Tur Tamamlandı`;
+        turnEl.className = 'text-[11px] font-semibold text-emerald-300 mt-0.5';
+      } else {
+        const round = getCurrentRound();
+        const activeKey = getActivePlayerKey();
+        document.getElementById('hud-round-text').textContent = `${round.index + 1}. Tur / ${ROUNDS.length}`;
+        document.getElementById('hud-pos-text').textContent = round.fullLabel;
+        const turnEl = document.getElementById('hud-turn-text');
+        turnEl.textContent = `Sıra: ${state.players[activeKey].name}`;
+        turnEl.className = `text-[11px] font-bold mt-0.5 ${activeKey === 'p1' ? 'text-sky-400' : 'text-amber-400'}`;
+        if (activeKey === 'p1') hudP1.classList.add('active-turn-p1');
+        else hudP2.classList.add('active-turn-p2');
+      }
+    }
+
+    function renderProgressStepper() {
+      const container = document.getElementById('round-stepper');
+      container.innerHTML = ROUNDS.map((r, idx) => {
+        const isDone = state.completed || idx < state.roundIndex;
+        const isCurrent = !state.completed && idx === state.roundIndex;
+        const firstLabel = r.order[0] === 'p1' ? '1→2' : '2→1';
+        let classes = 'border-slate-800 bg-slate-900/60 text-slate-400';
+        if (isDone) classes = 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
+        if (isCurrent) classes = 'border-emerald-400 bg-emerald-500/20 text-white ring-2 ring-emerald-400/25';
+
+        return `
+          <div class="rounded-xl border px-2.5 py-2 transition-all ${classes}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-black uppercase tracking-wider">${r.index + 1}. Tur • ${r.slot}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-950/50 text-slate-300">${isDone ? '✓' : firstLabel}</span>
+            </div>
+            <div class="text-[11px] opacity-80 truncate mt-0.5">${r.label}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTurnBanner() {
+      const round = getCurrentRound();
+      const activeKey = getActivePlayerKey();
+      const activePlayer = state.players[activeKey];
+      const maxNow = getMaxSpendableNow(activeKey);
+      const isP1 = activeKey === 'p1';
+      const remainingAfter = getRemainingPicksAfter(activeKey);
+
+      const banner = document.getElementById('turn-banner');
+      banner.className = `rounded-2xl border-2 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all ${
+        isP1
+          ? 'border-sky-400/70 bg-gradient-to-r from-sky-950/80 via-slate-900/90 to-slate-900/90'
+          : 'border-amber-400/70 bg-gradient-to-r from-amber-950/75 via-slate-900/90 to-slate-900/90'
+      }`;
+
+      const pickStepText = state.turnInRound === 0 ? 'Turun İlk Seçimi' : 'Turun İkinci Seçimi';
+
+      banner.innerHTML = `
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl border-2 shrink-0 ${
+            isP1 ? 'bg-sky-500/20 border-sky-400 text-sky-300' : 'bg-amber-500/20 border-amber-400 text-amber-300'
+          }">
+            ${isP1 ? 'P1' : 'P2'}
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider ${isP1 ? 'text-sky-400' : 'text-amber-400'}">${pickStepText}</span>
+              <span class="text-slate-600">•</span>
+              <span class="text-xs text-slate-300 font-medium">${round.fullLabel}</span>
+            </div>
+            <h1 class="text-lg sm:text-xl font-black text-white mt-0.5">
+              ${activePlayer.name} — Bir ${round.label} Seçin
+            </h1>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <div class="rounded-xl bg-slate-950/60 border border-slate-700/80 px-3 py-2 text-center">
+            <div class="text-[10px] text-slate-400 uppercase font-semibold">Kalan Bütçe</div>
+            <div class="text-base font-black ${isP1 ? 'text-sky-400' : 'text-amber-400'}">${activePlayer.budget} TL</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/60 border border-slate-700/80 px-3 py-2 text-center">
+            <div class="text-[10px] text-slate-400 uppercase font-semibold">Bu Tur Maks. Harcama</div>
+            <div class="text-base font-black text-emerald-400">${maxNow} TL</div>
+          </div>
+          ${remainingAfter > 0 ? `
+          <div class="hidden md:block text-[11px] text-slate-400 max-w-[165px] leading-snug">
+            Kalan <strong class="text-slate-200">${remainingAfter}</strong> pozisyon için en az <strong class="text-emerald-300">${remainingAfter} TL</strong> ayrılır.
+          </div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderCards() {
+      const round = getCurrentRound();
+      const activeKey = getActivePlayerKey();
+      const posPlayers = activePool.filter(p => p.poolSlot === round.slot).sort((a, b) => a.price - b.price);
+      const remainingCount = posPlayers.filter(p => !state.takenBy[p.id]).length;
+
+      document.getElementById('draft-title').innerHTML = `
+        <i data-lucide="users" class="w-5 h-5 text-emerald-400"></i>
+        ${round.index + 1}. Tur: ${round.label} Havuzu (${round.slot})
+      `;
+      document.getElementById('remaining-counter').textContent = `Kalan futbolcu: ${remainingCount}/5`;
+
+      const grid = document.getElementById('cards-grid');
+      grid.innerHTML = posPlayers.map(player => {
+        const takenOwner = state.takenBy[player.id];
+        const affordable = canAffordPlayer(activeKey, player);
+        const disabled = Boolean(takenOwner) || !affordable;
+        const tier = TIER_LABELS[player.price];
+
+        let overlayBadge = '';
+        if (takenOwner) {
+          const isP1Owner = takenOwner === 'p1';
+          overlayBadge = `
+            <div class="absolute inset-x-3 top-1/2 -translate-y-1/2 z-20 rounded-xl border-2 py-2 px-3 text-center shadow-xl backdrop-blur-sm ${
+              isP1Owner
+                ? 'bg-sky-950/90 border-sky-400 text-sky-200'
+                : 'bg-amber-950/90 border-amber-400 text-amber-200'
+            }">
+              <div class="text-[10px] font-bold uppercase tracking-wider">SEÇİLDİ</div>
+              <div class="text-xs font-black">${isP1Owner ? '1. OYUNCU' : '2. OYUNCU'}</div>
+            </div>
+          `;
+        } else if (!affordable) {
+          overlayBadge = `
+            <div class="absolute inset-x-3 top-1/2 -translate-y-1/2 z-20 rounded-xl border border-rose-400/70 bg-rose-950/90 py-2 px-3 text-center shadow-xl backdrop-blur-sm text-rose-200">
+              <div class="text-[10px] font-bold uppercase tracking-wider">YETERSİZ BÜTÇE</div>
+              <div class="text-[11px] font-semibold">Maks. ${getMaxSpendableNow(activeKey)} TL</div>
+            </div>
+          `;
+        }
+
+        const statsHtml = player.stats.map((val, i) => `
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between text-[10px] leading-none">
+              <span class="text-slate-300/90 font-medium">${round.statLabels[i]}</span>
+              <span class="font-bold text-white">${val}</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-black/40 overflow-hidden">
+              <div class="h-full rounded-full ${val >= 80 ? 'bg-emerald-400' : val >= 55 ? 'bg-yellow-300' : val >= 35 ? 'bg-sky-300' : 'bg-amber-500'}" style="width: ${val}%"></div>
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <article
+            id="card-${player.id}"
+            data-player-id="${player.id}"
+            class="player-card tier-${player.price} rounded-2xl border-2 p-3.5 flex flex-col justify-between min-h-[340px] select-none ${disabled ? 'card-disabled' : 'cursor-pointer'}"
+          >
+            ${overlayBadge}
+
+            <!-- Card Top: Score, Pos, Price -->
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex flex-col leading-none">
+                  <span class="text-3xl font-black text-white drop-shadow">${player.score}</span>
+                  <span class="text-[10px] font-extrabold uppercase tracking-widest text-white/80 mt-0.5">${player.pos}</span>
+                  <span class="mt-1 inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${tier.badge}">${tier.name}</span>
+                </div>
+                <div class="flex flex-col items-end gap-1">
+                  <div class="rounded-xl bg-slate-950/70 border border-white/25 px-2.5 py-1 text-center backdrop-blur-sm">
+                    <div class="text-[9px] uppercase tracking-wider text-slate-300 font-semibold">Fiyat</div>
+                    <div class="text-lg font-black text-emerald-300 leading-tight">${player.price} TL</div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 border border-white/15 text-amber-200 tracking-wide" title="${gameMode === 'icons' ? 'Efsanevi dönem' : 'Güncel Transfermarkt piyasa değeri'}">${gameMode === 'icons' ? player.mv : 'TM ' + player.mv}</span>
+                    <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-indigo-950/90 border border-indigo-400/50 text-indigo-200 tracking-wide" title="${gameMode === 'icons' ? 'İkon Zirve Reytingi' : 'EA SPORTS FC 27 Reytingi'}">${gameMode === 'icons' ? 'İKON ' : 'FC '}${player.fc27}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Jersey Avatar & Club Meta -->
+              <div class="flex items-center gap-3 my-3 p-2 rounded-xl bg-black/25 border border-white/10">
+                ${buildJerseySVG(player, 58)}
+                <div class="min-w-0">
+                  <h3 class="font-black text-sm text-white leading-tight truncate" title="${player.name}">${player.name}</h3>
+                  <p class="text-[11px] font-semibold text-white/85 truncate mt-0.5">${player.club}</p>
+                  <p class="text-[10px] text-white/70 truncate">${player.flag} ${player.country} • ${player.league}</p>
+                </div>
+              </div>
+
+              <!-- 5 Position-Specific Stats -->
+              <div class="space-y-1.5 mt-2 bg-black/25 rounded-xl p-2.5 border border-white/10">
+                ${statsHtml}
+              </div>
+              <!-- Yaş, Aktif Form, Potansiyel & Başarı -->
+              <div class="grid grid-cols-4 gap-1 mt-1.5 text-center text-[9px] leading-tight">
+                <div class="rounded-lg bg-black/35 border border-white/10 py-1 px-0.5">
+                  <div class="text-slate-400 font-semibold">Yaş</div>
+                  <div class="font-black text-white">${player.age}</div>
+                </div>
+                <div class="rounded-lg bg-black/35 border border-white/10 py-1 px-0.5">
+                  <div class="text-emerald-300 font-semibold">Form</div>
+                  <div class="font-black text-emerald-200">${player.form}</div>
+                </div>
+                <div class="rounded-lg bg-black/35 border border-white/10 py-1 px-0.5">
+                  <div class="text-sky-300 font-semibold">Pot</div>
+                  <div class="font-black text-sky-200">${player.pot}</div>
+                </div>
+                <div class="rounded-lg bg-black/35 border border-white/10 py-1 px-0.5">
+                  <div class="text-amber-300 font-semibold">Kupa</div>
+                  <div class="font-black text-amber-200">${player.ach}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Button -->
+            <button
+              type="button"
+              data-select-id="${player.id}"
+              ${disabled ? 'disabled' : ''}
+              class="mt-3 w-full rounded-xl py-2 text-xs font-black uppercase tracking-wider transition ${
+                takenOwner
+                  ? 'bg-slate-800/80 text-slate-400 cursor-not-allowed'
+                  : !affordable
+                    ? 'bg-rose-950/70 text-rose-300/80 cursor-not-allowed border border-rose-500/30'
+                    : activeKey === 'p1'
+                      ? 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-lg shadow-sky-500/25'
+                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-500/25'
+              }"
+            >
+              ${takenOwner ? 'Havuzdan Çıkarıldı' : !affordable ? 'Bütçe Yetersiz' : `${state.players[activeKey].name} İçin Seç`}
+            </button>
+          </article>
+        `;
+      }).join('');
+
+      // Attach click handlers safely
+      grid.querySelectorAll('.player-card:not(.card-disabled)').forEach(card => {
+        card.addEventListener('click', (e) => {
+          const pid = card.getAttribute('data-player-id');
+          if (pid) openConfirmModal(pid);
+        });
+      });
+    }
+
+    function renderSquadPanel(playerKey) {
+      const p = state.players[playerKey];
+      const isP1 = playerKey === 'p1';
+      const baseScore = calculateBaseScore(p.squad);
+      const spent = calculateSpent(p.squad);
+      const chem = calculateChemistry(p.squad);
+      const totalWithChem = baseScore + chem.total;
+      const accent = isP1 ? 'sky' : 'amber';
+
+      const slotHTML = (posKey, title) => {
+        const pl = p.squad[posKey];
+        if (!pl) {
+          return `
+            <div class="rounded-xl border border-dashed border-white/30 bg-slate-950/45 px-2.5 py-2 text-center min-w-[115px] backdrop-blur-sm">
+              <div class="text-[10px] font-black uppercase tracking-wider text-white/60">${posKey}</div>
+              <div class="text-[11px] text-white/40 font-medium">${title} Boş</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="rounded-xl border border-${accent}-400/60 bg-slate-950/85 px-2.5 py-2 text-center min-w-[130px] shadow-lg backdrop-blur-sm">
+            <div class="flex items-center justify-center gap-1.5 text-[10px] font-black text-${accent}-300">
+              <span>${posKey}</span>
+              <span class="text-slate-500">•</span>
+              <span class="text-emerald-300">${pl.price} TL</span>
+              <span class="text-slate-500">•</span>
+              <span class="text-yellow-300">${pl.score} P</span>
+            </div>
+            <div class="text-xs font-extrabold text-white truncate max-w-[140px]">${pl.flag} ${pl.name}</div>
+            <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${pl.club}</div>
+          </div>
+        `;
+      };
+
+      const linksHtml = chem.links.length === 0
+        ? `<p class="text-[11px] text-slate-500 italic">Henüz kimya bağlantısı oluşmadı.</p>`
+        : chem.links.map(l => `
+            <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] bg-slate-950/50 border border-indigo-500/20 rounded-lg px-2.5 py-1.5">
+              <span class="font-semibold text-slate-200">${l.a} ↔ ${l.b}</span>
+              <span class="font-bold text-indigo-300">+${l.points} (${l.reasons.join(', ')})</span>
+            </div>
+          `).join('');
+
+      document.getElementById(`squad-panel-${playerKey}`).innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-${accent}-500/20 border border-${accent}-400/50 flex items-center justify-center font-black text-${accent}-300">${isP1 ? '1' : '2'}</div>
+            <div>
+              <h3 class="font-black text-base text-white">${p.name}</h3>
+              <p class="text-xs text-slate-400">Harcanan: <strong class="text-slate-200">${spent} TL</strong> • Kalan: <strong class="text-${accent}-400">${p.budget} TL</strong></p>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Toplam Puan</div>
+            <div class="text-lg font-black text-white">${totalWithChem} <span class="text-xs font-semibold text-indigo-300">(${baseScore}+${chem.total}K)</span></div>
+          </div>
+        </div>
+
+        <!-- Mini Tactical Pitch -->
+        <div class="mini-pitch rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 min-h-[250px] overflow-hidden">
+          <div class="pitch-box-top"></div>
+          <div class="pitch-half-line"></div>
+          <div class="pitch-center-circle"></div>
+          <div class="pitch-box-bottom"></div>
+
+          <div class="relative z-10 flex justify-center">${slotHTML('ATK', 'Forvet')}</div>
+          <div class="relative z-10 flex justify-center gap-2 sm:gap-3">${slotHTML('MO1', 'Orta Saha 1')}${slotHTML('MO2', 'Orta Saha 2')}</div>
+          <div class="relative z-10 flex justify-center">${slotHTML('DEF', 'Defans')}</div>
+          <div class="relative z-10 flex justify-center">${slotHTML('KL', 'Kaleci')}</div>
+        </div>
+
+        <!-- Live Chemistry Breakdown -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-indigo-300 flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Kadro Kimyası (Temel Puandan Ayrı)
+            </span>
+            <span class="font-black text-indigo-200">+${chem.total} Kimya</span>
+          </div>
+          <div class="space-y-1">${linksHtml}</div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. SEÇİM ONAYI VE TUR İLERLEME
+    // =========================================================================
+    function openConfirmModal(playerId) {
+      if (state.completed) return;
+      const player = activePool.find(p => p.id === playerId);
+      const activeKey = getActivePlayerKey();
+      if (!player || state.takenBy[playerId] || !canAffordPlayer(activeKey, player)) return;
+
+      pendingPickId = playerId;
+      const activePlayer = state.players[activeKey];
+      const nextBudget = activePlayer.budget - player.price;
+
+      const currentRound = getCurrentRound();
+      const targetSlot = currentRound ? currentRound.slot : player.pos;
+
+      // Preview chemistry gain
+      const beforeChem = calculateChemistry(activePlayer.squad).total;
+      const tempSquad = { ...activePlayer.squad, [targetSlot]: player };
+      const afterChem = calculateChemistry(tempSquad).total;
+      const chemGain = afterChem - beforeChem;
+
+      const labelEl = document.getElementById('confirm-turn-label');
+      labelEl.textContent = `${activePlayer.name} • ${targetSlot} Transfer Onayı`;
+      labelEl.className = `text-xs font-bold uppercase tracking-wider mb-1 ${activeKey === 'p1' ? 'text-sky-400' : 'text-amber-400'}`;
+
+      document.getElementById('confirm-player-name').textContent = `${player.flag} ${player.name}`;
+      document.getElementById('confirm-player-meta').textContent = `${player.club} • ${player.league} • ${player.age} yaş • ${gameMode === 'icons' ? 'Dönem: ' + player.mv + ' • İkon: ' + player.fc27 : 'TM ' + player.mv + ' • FC27: ' + player.fc27} • Pot: ${player.pot}`;
+      document.getElementById('confirm-price-val').textContent = `${player.price} TL`;
+      document.getElementById('confirm-score-val').textContent = `${player.score}`;
+      document.getElementById('confirm-current-budget').textContent = `${activePlayer.budget} TL`;
+      document.getElementById('confirm-next-budget').textContent = `${nextBudget} TL`;
+
+      const chemBox = document.getElementById('confirm-chem-preview');
+      if (chemGain > 0) {
+        chemBox.classList.remove('hidden');
+        chemBox.innerHTML = `✨ Bu transfer mevcut kadronuzla <strong>+${chemGain} kimya bonusu</strong> oluşturacak!`;
+      } else {
+        chemBox.classList.add('hidden');
+      }
+
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      pendingPickId = null;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function commitPick() {
+      if (!pendingPickId || state.completed) return;
+      const player = activePool.find(p => p.id === pendingPickId);
+      const activeKey = getActivePlayerKey();
+      if (!player || state.takenBy[player.id] || !canAffordPlayer(activeKey, player)) {
+        closeConfirmModal();
+        return;
+      }
+
+      const p = state.players[activeKey];
+      const round = getCurrentRound();
+
+      // Update state atomically
+      p.squad[round.slot] = player;
+      p.budget -= player.price;
+      state.takenBy[player.id] = activeKey;
+
+      closeConfirmModal();
+      playPickSound();
+
+      // Animate selected card & subtle confetti burst
+      const cardEl = document.getElementById(`card-${player.id}`);
+      if (cardEl) cardEl.classList.add('pick-anim');
+      if (window.confetti) {
+        confetti({
+          particleCount: 35,
+          spread: 55,
+          origin: { y: 0.6 },
+          colors: activeKey === 'p1' ? ['#38bdf8', '#10b981', '#e0f2fe'] : ['#f59e0b', '#10b981', '#fef3c7']
+        });
+      }
+
+      showToast(`${p.name}, ${player.name} (${player.price} TL) transferini tamamladı!`, activeKey === 'p1' ? 'sky' : 'amber');
+
+      // Advance turn or round
+      setTimeout(() => {
+        if (state.turnInRound === 0) {
+          state.turnInRound = 1;
+        } else {
+          state.turnInRound = 0;
+          state.roundIndex += 1;
+          if (state.roundIndex >= ROUNDS.length) {
+            state.completed = true;
+            playVictorySound();
+            if (window.confetti) {
+              confetti({ particleCount: 110, spread: 80, origin: { y: 0.45 } });
+            }
+          } else {
+            playRoundSound();
+            showToast(`${state.roundIndex + 1}. Tur başladı: ${ROUNDS[state.roundIndex].fullLabel}`, 'emerald');
+          }
+        }
+        renderAll();
+      }, 420);
+    }
+
+    // =========================================================================
+    // 6. OYUN SONU DEĞERLENDİRMESİ VE KARŞILAŞTIRMA GRAFİĞİ
+    // =========================================================================
+    function calculateSquadMetrics(squadObj) {
+      const list = Object.values(squadObj);
+      const count = list.length || 1;
+      const base = calculateBaseScore(squadObj);
+      const chem = calculateChemistry(squadObj);
+      const spent = calculateSpent(squadObj);
+
+      const avgAge = list.reduce((s, p) => s + (p.age || 25), 0) / count;
+      const avgFC = list.reduce((s, p) => s + (p.fc27 || 78), 0) / count;
+      const avgForm = list.reduce((s, p) => s + (p.form || 75), 0) / count;
+      const avgPot = list.reduce((s, p) => s + (p.pot || 80), 0) / count;
+      const avgAch = list.reduce((s, p) => s + (p.ach || 65), 0) / count;
+
+      // Çok boyutlu bonus puanları (temel oyuncu puanlarını değiştirmez, ayrı eklenir)
+      const formBonus = Math.max(0, Math.round((avgForm - 55) * 0.7));
+      const achBonus = Math.max(0, Math.round((avgAch - 45) * 0.55));
+      // Yaş & potansiyel: genç potansiyel yüksekse ve yaş dengeliyse ekstra bonus
+      const peakAgeBonus = avgAge <= 25 ? 6 : avgAge <= 28 ? 4 : avgAge <= 31 ? 2 : 0;
+      const potBonus = Math.max(0, Math.round((avgPot - 65) * 0.65 + peakAgeBonus));
+
+      const total = base + chem.total + formBonus + achBonus + potBonus;
+      const fp = spent > 0 ? (base / spent) : 0;
+      const eff = spent > 0 ? (total / spent) : 0;
+
+      return {
+        base, chem, spent,
+        avgAge, avgFC, avgForm, avgPot, avgAch,
+        formBonus, achBonus, potBonus,
+        total, fp, eff
+      };
+    }
+
+    function renderResults() {
+      const p1 = state.players.p1;
+      const p2 = state.players.p2;
+
+      const m1 = calculateSquadMetrics(p1.squad);
+      const m2 = calculateSquadMetrics(p2.squad);
+
+      let winnerKey = 'draw';
+      if (m1.total > m2.total) winnerKey = 'p1';
+      else if (m2.total > m1.total) winnerKey = 'p2';
+      else if (m1.base > m2.base) winnerKey = 'p1';
+      else if (m2.base > m1.base) winnerKey = 'p2';
+
+      const winnerTitle = winnerKey === 'draw'
+        ? 'Beraberlik! İki Kadro Denk Güçte'
+        : `${state.players[winnerKey].name} Kazandı!`;
+
+      // Detailed reasoned explanation covering ALL criteria
+      const reasons = [];
+      if (winnerKey !== 'draw') {
+        const wName = winnerKey === 'p1' ? '1. Oyuncu' : '2. Oyuncu';
+        const lName = winnerKey === 'p1' ? '2. Oyuncu' : '1. Oyuncu';
+        const w = winnerKey === 'p1' ? m1 : m2;
+        const l = winnerKey === 'p1' ? m2 : m1;
+
+        reasons.push(`${wName}, toplam değerlendirmede <strong>${w.total} – ${l.total} (+${w.total - l.total})</strong> üstünlük sağladı.`);
+        if (w.base !== l.base) {
+          reasons.push(`Temel pozisyon kalitesinde ${w.base > l.base ? wName : lName} (+${Math.abs(w.base - l.base)}) öne çıktı.`);
+        }
+        if (w.chem.total !== l.chem.total) {
+          reasons.push(`Kadro kimyasında ${w.chem.total > l.chem.total ? wName : lName} (${w.chem.total} vs ${l.chem.total}) daha iyi kulüp/lig/ülke uyumu yakaladı.`);
+        }
+        if (w.formBonus !== l.formBonus) {
+          reasons.push(`Aktif form (2026-27) puanında ${w.formBonus > l.formBonus ? wName : lName} (+${Math.abs(w.formBonus - l.formBonus)}, ort. form ${w.avgForm.toFixed(1)} vs ${l.avgForm.toFixed(1)}) daha formda bir kadro kurdu.`);
+        }
+        if (w.potBonus !== l.potBonus) {
+          reasons.push(`Yaş & potansiyel dengesinde ${w.potBonus > l.potBonus ? wName : lName} (+${Math.abs(w.potBonus - l.potBonus)}, ort. yaş ${w.avgAge.toFixed(1)} / pot. ${w.avgPot.toFixed(1)} vs ${l.avgAge.toFixed(1)} / ${l.avgPot.toFixed(1)}) daha yüksek gelecek değeri sundu.`);
+        }
+        if (w.achBonus !== l.achBonus) {
+          reasons.push(`Kariyer ve başarı puanında ${w.achBonus > l.achBonus ? wName : lName} (+${Math.abs(w.achBonus - l.achBonus)}) daha tecrübeli ve kupa alışkanlığı yüksek yıldızları topladı.`);
+        }
+      } else {
+        reasons.push(`İki kadro da tüm kriterlerin toplamında <strong>${m1.total}</strong> puanda eşitlendi.`);
+      }
+
+      const fcLeader = m1.avgFC > m2.avgFC ? `1. Oyuncu (${m1.avgFC.toFixed(1)} OVR)` : m2.avgFC > m1.avgFC ? `2. Oyuncu (${m2.avgFC.toFixed(1)} OVR)` : `Eşit (${m1.avgFC.toFixed(1)} OVR)`;
+      reasons.push(`${gameMode === 'icons' ? 'İkon zirve reyting ortalamasında' : 'EA FC 27 ortalama reytinginde'} öne çıkan: <strong>${fcLeader}</strong>${gameMode === 'icons' ? '.' : ' (yaşlı yıldızların TM değeri düşük olsa da FC 27 gücü korunmuştur).'}`);
+
+      const effLeader = m1.eff > m2.eff ? `1. Oyuncu (${m1.eff.toFixed(1)} puan/TL)` : m2.eff > m1.eff ? `2. Oyuncu (${m2.eff.toFixed(1)} puan/TL)` : `İki oyuncu eşit (${m1.eff.toFixed(1)} puan/TL)`;
+      reasons.push(`Ayrı bütçe verimliliği kriterinde (kalan bütçe kaliteye eklenmez): <strong>${effLeader}</strong>.`);
+
+      const tableRows = ROUNDS.map(r => {
+        const a = p1.squad[r.slot];
+        const b = p2.squad[r.slot];
+        return `
+          <tr class="border-b border-slate-800/80">
+            <td class="py-2.5 px-2.5 font-black text-emerald-400 text-xs">${r.slot}</td>
+            <td class="py-2.5 px-2.5">
+              <div class="font-bold text-white text-sm">${a.flag} ${a.name}</div>
+              <div class="text-[10px] text-slate-400">${a.club} • ${a.price} TL • ${a.age}y • FC ${a.fc27} • F:${a.form} P:${a.pot} K:${a.ach}</div>
+            </td>
+            <td class="py-2.5 px-2.5 text-center font-black text-sky-300">${a.score}</td>
+            <td class="py-2.5 px-2.5">
+              <div class="font-bold text-white text-sm">${b.flag} ${b.name}</div>
+              <div class="text-[10px] text-slate-400">${b.club} • ${b.price} TL • ${b.age}y • FC ${b.fc27} • F:${b.form} P:${b.pot} K:${b.ach}</div>
+            </td>
+            <td class="py-2.5 px-2.5 text-center font-black text-amber-300">${b.score}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('results-section').innerHTML = `
+        <!-- Winner Hero -->
+        <div class="rounded-3xl border-2 ${winnerKey === 'p1' ? 'border-sky-400/70 bg-gradient-to-br from-sky-950/90 via-slate-900 to-emerald-950/40' : winnerKey === 'p2' ? 'border-amber-400/70 bg-gradient-to-br from-amber-950/85 via-slate-900 to-emerald-950/40' : 'border-emerald-400/70 bg-gradient-to-br from-emerald-950/75 via-slate-900 to-slate-900'} p-6 sm:p-8 shadow-2xl">
+          <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 rounded-full mb-2">
+                <i data-lucide="award" class="w-3.5 h-3.5"></i> Çok Boyutlu Kadro Değerlendirmesi
+              </div>
+              <h2 class="text-2xl sm:text-4xl font-black text-white">${winnerTitle}</h2>
+              <p class="text-sm text-slate-300 mt-1">Kazanan; Temel Kalite + Kimya + Aktif Form + Kariyer Başarıları + Yaş & Potansiyel Dengesi toplamıyla belirlenir.</p>
+            </div>
+            <button id="btn-play-again" type="button" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-5 py-3 text-sm transition shadow-lg shadow-emerald-500/25 shrink-0">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i> Yeniden Oyna
+            </button>
+          </div>
+
+          <!-- Scoreboard Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+            <div class="rounded-2xl border border-sky-400/40 bg-slate-950/70 p-4">
+              <div class="flex items-center justify-between">
+                <span class="font-black text-sky-400">1. Oyuncu</span>
+                <span class="text-2xl font-black text-white">${m1.total} P</span>
+              </div>
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-3 text-[11px]">
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-slate-400">Temel</div><div class="font-black text-white">${m1.base}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-indigo-300">Kimya</div><div class="font-black text-indigo-200">+${m1.chem.total}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-emerald-300">Form</div><div class="font-black text-emerald-200">+${m1.formBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-amber-300">Başarı</div><div class="font-black text-amber-200">+${m1.achBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-sky-300">Yaş/Pot</div><div class="font-black text-sky-200">+${m1.potBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-violet-300">${gameMode === 'icons' ? 'İKON' : 'FC27'}</div><div class="font-black text-violet-200">${m1.avgFC.toFixed(1)}</div></div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-300 mt-2.5 px-1">
+                <span>Harcanan / Kalan: <strong>${m1.spent} / ${p1.budget} TL</strong></span>
+                <span>Ort. Yaş: <strong>${m1.avgAge.toFixed(1)}</strong></span>
+                <span>Verim: <strong>${m1.eff.toFixed(1)} P/TL</strong></span>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-amber-400/40 bg-slate-950/70 p-4">
+              <div class="flex items-center justify-between">
+                <span class="font-black text-amber-400">2. Oyuncu</span>
+                <span class="text-2xl font-black text-white">${m2.total} P</span>
+              </div>
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-3 text-[11px]">
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-slate-400">Temel</div><div class="font-black text-white">${m2.base}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-indigo-300">Kimya</div><div class="font-black text-indigo-200">+${m2.chem.total}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-emerald-300">Form</div><div class="font-black text-emerald-200">+${m2.formBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-amber-300">Başarı</div><div class="font-black text-amber-200">+${m2.achBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-sky-300">Yaş/Pot</div><div class="font-black text-sky-200">+${m2.potBonus}</div></div>
+                <div class="rounded-lg bg-slate-900 p-2"><div class="text-violet-300">${gameMode === 'icons' ? 'İKON' : 'FC27'}</div><div class="font-black text-violet-200">${m2.avgFC.toFixed(1)}</div></div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-300 mt-2.5 px-1">
+                <span>Harcanan / Kalan: <strong>${m2.spent} / ${p2.budget} TL</strong></span>
+                <span>Ort. Yaş: <strong>${m2.avgAge.toFixed(1)}</strong></span>
+                <span>Verim: <strong>${m2.eff.toFixed(1)} P/TL</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reasoned Analysis -->
+          <div class="mt-5 rounded-2xl bg-slate-950/60 border border-slate-800 p-4 space-y-1.5">
+            <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400 mb-2">Gerekçeli Maç Analizi (Yaş, Form, Başarı, Potansiyel & Kimya)</h3>
+            ${reasons.map(r => `<p class="text-xs sm:text-sm text-slate-200 leading-relaxed">• ${r}</p>`).join('')}
+          </div>
+        </div>
+
+        <!-- Chart & Side-by-Side Table -->
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+          <div class="lg:col-span-3 rounded-2xl border border-slate-800 bg-slate-900/85 p-4 overflow-x-auto">
+            <h3 class="text-sm font-black text-white mb-3">Pozisyon Bazlı ve Kriter Karşılaştırması</h3>
+            <table class="w-full text-left border-collapse min-w-[520px]">
+              <thead>
+                <tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-700">
+                  <th class="py-2 px-2.5">Kriter</th>
+                  <th class="py-2 px-2.5 text-sky-400">1. Oyuncu</th>
+                  <th class="py-2 px-2.5 text-center text-sky-400">Puan</th>
+                  <th class="py-2 px-2.5 text-amber-400">2. Oyuncu</th>
+                  <th class="py-2 px-2.5 text-center text-amber-400">Puan</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tableRows}
+                <tr class="bg-slate-950/40 font-semibold text-xs border-b border-slate-800/60">
+                  <td class="py-2 px-2.5 text-indigo-300">KİMYA</td>
+                  <td class="py-2 px-2.5 text-slate-300">${m1.chem.links.length} bağlantı</td>
+                  <td class="py-2 px-2.5 text-center text-indigo-300">+${m1.chem.total}</td>
+                  <td class="py-2 px-2.5 text-slate-300">${m2.chem.links.length} bağlantı</td>
+                  <td class="py-2 px-2.5 text-center text-indigo-300">+${m2.chem.total}</td>
+                </tr>
+                <tr class="bg-slate-950/40 font-semibold text-xs border-b border-slate-800/60">
+                  <td class="py-2 px-2.5 text-emerald-300">FORM</td>
+                  <td class="py-2 px-2.5 text-slate-300">Ort. ${m1.avgForm.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-emerald-300">+${m1.formBonus}</td>
+                  <td class="py-2 px-2.5 text-slate-300">Ort. ${m2.avgForm.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-emerald-300">+${m2.formBonus}</td>
+                </tr>
+                <tr class="bg-slate-950/40 font-semibold text-xs border-b border-slate-800/60">
+                  <td class="py-2 px-2.5 text-amber-300">BAŞARI</td>
+                  <td class="py-2 px-2.5 text-slate-300">Ort. ${m1.avgAch.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-amber-300">+${m1.achBonus}</td>
+                  <td class="py-2 px-2.5 text-slate-300">Ort. ${m2.avgAch.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-amber-300">+${m2.achBonus}</td>
+                </tr>
+                <tr class="bg-slate-950/40 font-semibold text-xs border-b border-slate-800/60">
+                  <td class="py-2 px-2.5 text-sky-300">YAŞ/POT</td>
+                  <td class="py-2 px-2.5 text-slate-300">${m1.avgAge.toFixed(1)}y / Pot ${m1.avgPot.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-sky-300">+${m1.potBonus}</td>
+                  <td class="py-2 px-2.5 text-slate-300">${m2.avgAge.toFixed(1)}y / Pot ${m2.avgPot.toFixed(1)}</td>
+                  <td class="py-2 px-2.5 text-center text-sky-300">+${m2.potBonus}</td>
+                </tr>
+                <tr class="bg-slate-950 font-black text-sm">
+                  <td class="py-3 px-2.5 text-emerald-400">TOP.</td>
+                  <td class="py-3 px-2.5 text-slate-200">${m1.spent} TL harcandı (${p1.budget} TL kaldı)</td>
+                  <td class="py-3 px-2.5 text-center text-sky-300 text-base">${m1.total}</td>
+                  <td class="py-3 px-2.5 text-slate-200">${m2.spent} TL harcandı (${p2.budget} TL kaldı)</td>
+                  <td class="py-3 px-2.5 text-center text-amber-300 text-base">${m2.total}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/85 p-4 flex flex-col">
+            <h3 class="text-sm font-black text-white mb-3">Bonus & Performans Karşılaştırma Grafiği</h3>
+            <div class="relative h-72 w-full">
+              <canvas id="comparison-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-play-again').addEventListener('click', resetGame);
+      renderComparisonChart(p1, p2, m1, m2);
+    }
+
+    function renderComparisonChart(p1, p2, m1, m2) {
+      const ctx = document.getElementById('comparison-chart');
+      if (!ctx || typeof Chart === 'undefined') return;
+      if (resultsChart) resultsChart.destroy();
+
+      resultsChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['KL', 'DEF', 'MO1', 'MO2', 'ATK', 'Kimya', 'Form', 'Başarı', 'Yaş/Pot'],
+          datasets: [
+            {
+              label: '1. Oyuncu',
+              data: [p1.squad.KL.score, p1.squad.DEF.score, p1.squad.MO1.score, p1.squad.MO2.score, p1.squad.ATK.score, m1.chem.total, m1.formBonus, m1.achBonus, m1.potBonus],
+              backgroundColor: 'rgba(56, 189, 248, 0.85)',
+              borderRadius: 6
+            },
+            {
+              label: '2. Oyuncu',
+              data: [p2.squad.KL.score, p2.squad.DEF.score, p2.squad.MO1.score, p2.squad.MO2.score, p2.squad.ATK.score, m2.chem.total, m2.formBonus, m2.achBonus, m2.potBonus],
+              backgroundColor: 'rgba(245, 158, 11, 0.85)',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'Inter', weight: '600' } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { beginAtZero: true, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 7. TÜM HAVUZ MODALI VE OLAY DİNLEYİCİLER
+    // =========================================================================
+    function openPoolModal() {
+      const body = document.getElementById('pool-modal-body');
+      const totalAll = PLAYERS_DATABASE.length + ICONS_DATABASE.length;
+      const modeTotal = getActiveDB().length;
+      const db = getActiveDB();
+      const tierCounts = [1,2,3,4,5].map(t => `${t} TL: ${db.filter(p => p.price === t).length}`).join(' • ');
+      const summaryBanner = `
+        <div class="rounded-xl border border-slate-700/80 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <span>Sadece gerçek oyuncular • Toplam: <strong class="text-white">${totalAll}</strong> (Güncel: ${PLAYERS_DATABASE.length} • İkonlar: ${ICONS_DATABASE.length})</span>
+          <span class="text-emerald-300 font-bold">Seviye dağılımı → ${tierCounts}</span>
+        </div>`;
+      body.innerHTML = summaryBanner + ROUNDS.map(r => {
+        const list = activePool.filter(p => p.poolSlot === r.slot).sort((a, b) => a.price - b.price);
+        return `
+          <div class="space-y-2">
+            <h4 class="text-sm font-black text-emerald-400 flex items-center justify-between">
+              <span>${r.fullLabel}</span>
+              <span class="text-xs font-medium text-slate-400">İlk Seçen: ${r.order[0] === 'p1' ? '1. Oyuncu' : '2. Oyuncu'}</span>
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              ${list.map(pl => {
+                const owner = state.takenBy[pl.id];
+                const badge = owner === 'p1' ? 'border-sky-400/60 bg-sky-950/50' : owner === 'p2' ? 'border-amber-400/60 bg-amber-950/50' : 'border-slate-700 bg-slate-800/60';
+                return `
+                  <div class="rounded-xl border p-2.5 text-xs ${badge}">
+                    <div class="flex items-center justify-between font-black">
+                      <span class="text-emerald-300">${pl.price} TL</span>
+                      <span class="text-amber-200 text-[10px]">${pl.mv}</span>
+                      <span class="text-yellow-300">${pl.score} P</span>
+                    </div>
+                    <div class="font-bold text-white mt-1 truncate">${pl.flag} ${pl.name}</div>
+                    <div class="text-[10px] text-slate-400 truncate">${pl.club} • ${pl.age}y • FC ${pl.fc27} • Pot ${pl.pot}</div>
+                    ${owner ? `<div class="mt-1 text-[10px] font-bold ${owner === 'p1' ? 'text-sky-300' : 'text-amber-300'}">${owner === 'p1' ? '1. Oyuncu seçti' : '2. Oyuncu seçti'}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const modal = document.getElementById('pool-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePoolModal() {
+      const modal = document.getElementById('pool-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function resetGame() {
+      activePool = drawGamePool(previousPoolIds);
+      state = createInitialState();
+      pendingPickId = null;
+      if (resultsChart) {
+        resultsChart.destroy();
+        resultsChart = null;
+      }
+      renderAll();
+      showToast(gameMode === 'icons' ? 'Yeni İkonlar havuzu oluşturuldu! İlk seçim 1. Oyuncunun.' : 'Yeni oyun ve yeni oyuncu havuzu oluşturuldu! İlk seçim 1. Oyuncunun.', gameMode === 'icons' ? 'amber' : 'emerald');
+    }
+
+    function switchMode(mode) {
+      if (mode === gameMode) return;
+      gameMode = mode;
+      previousPoolIds = new Set();
+      const btnCur = document.getElementById('mode-btn-current');
+      const btnIco = document.getElementById('mode-btn-icons');
+      const subtitle = document.getElementById('draft-subtitle');
+      if (mode === 'icons') {
+        btnIco.className = 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-amber-400/70 bg-amber-500/20 text-amber-200 shadow-sm';
+        btnCur.className = 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-emerald-200 hover:border-emerald-400/50';
+        if (subtitle) subtitle.textContent = 'İkonlar modu: Türk ve dünya futbolunun efsane eski oyuncuları zirve performansları, başarıları ve dönemleriyle yarışıyor.';
+      } else {
+        btnCur.className = 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-sm';
+        btnIco.className = 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-amber-200 hover:border-amber-400/50';
+        if (subtitle) subtitle.textContent = 'Tüm havuz gerçek futbolculardan 5 kalite seviyesine (1–5 TL) ayrıldı: 5 TL yalnızca elit dünya yıldızlarını içerir, rastgele/sahte isim çıkmaz.';
+      }
+      activePool = drawGamePool(new Set());
+      state = createInitialState();
+      pendingPickId = null;
+      if (resultsChart) {
+        resultsChart.destroy();
+        resultsChart = null;
+      }
+      renderAll();
+      showToast(mode === 'icons' ? 'İkonlar (Efsaneler) modu açıldı! İlk seçim 1. Oyuncunun.' : 'Güncel (2026-27) modu açıldı! İlk seçim 1. Oyuncunun.', mode === 'icons' ? 'amber' : 'emerald');
+    }
+
+    // Event bindings
+    document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirmModal);
+    document.getElementById('confirm-accept-btn').addEventListener('click', commitPick);
+    document.getElementById('confirm-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'confirm-modal') closeConfirmModal();
+    });
+
+    document.getElementById('btn-show-pool').addEventListener('click', openPoolModal);
+    document.getElementById('pool-modal-close').addEventListener('click', closePoolModal);
+    document.getElementById('pool-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'pool-modal') closePoolModal();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', resetGame);
+    document.getElementById('mode-btn-current').addEventListener('click', () => switchMode('current'));
+    document.getElementById('mode-btn-icons').addEventListener('click', () => switchMode('icons'));
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('btn-sound');
+      btn.innerHTML = `<i data-lucide="${soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+      showToast(soundEnabled ? 'Ses efektleri açıldı.' : 'Ses efektleri kapatıldı.', 'emerald');
+    });
+
+    // Keyboard Escape to close modals
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeConfirmModal();
+        closePoolModal();
+      }
+    });
+
+    // Initialize game immediately
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+  </script>
+</body>
+</html>
